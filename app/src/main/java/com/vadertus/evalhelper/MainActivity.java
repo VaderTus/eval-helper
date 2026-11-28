@@ -245,15 +245,13 @@ public class MainActivity extends Activity {
         box.addView(buildTemplateCardCompact());
 
         LinearLayout head = card();
-        head.addView(title("评课助手", 22, textColor));
+        head.addView(title("待评", 22, textColor));
         statusView = new TextView(this);
         statusView.setText(loggedIn ? "已登录：" + prefs.getString("acc", "") : "未登录");
         statusView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         statusView.setTextColor(subColor);
         statusView.setPadding(0, dp(6), 0, 0);
         head.addView(statusView);
-        head.addView(primaryButton(loggedIn ? "退出登录" : "登录教务系统",
-                v -> { if (loggedIn) doLogout(); else startLogin(); }));
         head.addView(primaryButton("检查待评", v -> checkTasks()));
         box.addView(head);
 
@@ -282,20 +280,71 @@ public class MainActivity extends Activity {
             listBox.addView(t);
             return;
         }
+
+        List<TaskItem> pending = new ArrayList<>(), notyet = new ArrayList<>(), done = new ArrayList<>();
         for (TaskItem it : items) {
+            if ("pending".equals(it.status)) pending.add(it);
+            else if ("done".equals(it.status)) done.add(it);
+            else notyet.add(it);
+        }
+
+        TextView ph = new TextView(this);
+        ph.setText("待评 " + pending.size());
+        ph.setTextColor(textColor);
+        ph.setTypeface(Typeface.DEFAULT_BOLD);
+        ph.setPadding(0, dp(6), 0, dp(2));
+        listBox.addView(ph);
+        for (TaskItem it : pending) listBox.addView(rowOf(it));
+
+        if (!notyet.isEmpty()) listBox.addView(groupToggle("未结课 " + notyet.size(), notyet));
+        if (!done.isEmpty()) listBox.addView(groupToggle("已评 " + done.size(), done));
+    }
+
+    private LinearLayout groupToggle(String label, List<TaskItem> list) {
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        TextView head = new TextView(this);
+        head.setText("▸ " + label);
+        head.setTextColor(subColor);
+        head.setPadding(0, dp(10), 0, dp(2));
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setVisibility(android.view.View.GONE);
+        for (TaskItem it : list) box.addView(rowOf(it));
+        head.setOnClickListener(v -> {
+            boolean open = box.getVisibility() == android.view.View.VISIBLE;
+            box.setVisibility(open ? android.view.View.GONE : android.view.View.VISIBLE);
+            head.setText((open ? "▸ " : "▾ ") + label);
+        });
+        wrap.addView(head);
+        wrap.addView(box);
+        return wrap;
+    }
+
+    private LinearLayout rowOf(TaskItem it) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(0, dp(4), 0, dp(4));
+        TextView name = new TextView(this);
+        name.setText(it.kcmc);
+        name.setTextColor(textColor);
+        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        row.addView(name);
+        TextView sub = new TextView(this);
+        sub.setText(it.jksj);
+        sub.setTextColor(subColor);
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        row.addView(sub);
+        if ("pending".equals(it.status)) {
             CheckBox cb = new CheckBox(this);
-            String label = it.kcmc + " · " + it.jksj;
-            if ("done".equals(it.status)) { cb.setText(label + "（已评）"); cb.setEnabled(false); }
-            else if ("notyet".equals(it.status)) { cb.setText(label + "（未结课）"); cb.setEnabled(false); }
-            else {
-                boolean hasTpl = it.sig == null || it.sig.isEmpty() || findTemplate(it.sig) != null;
-                cb.setText(label + (hasTpl ? "" : "（需新建模板）"));
-                cb.setChecked(hasTpl);
-            }
+            cb.setText("评这门");
+            boolean hasTpl = it.sig == null || it.sig.isEmpty() || findTemplate(it.sig) != null;
+            cb.setChecked(hasTpl);
             cb.setTextColor(textColor);
             it.box = cb;
-            listBox.addView(cb);
+            row.addView(cb);
         }
+        return row;
     }
 
     // ---------------- 模板 ----------------
@@ -497,6 +546,8 @@ public class MainActivity extends Activity {
         acc.setTextColor(subColor);
         acc.setPadding(0, dp(6), 0, dp(6));
         c1.addView(acc);
+        c1.addView(primaryButton(loggedIn ? "退出登录" : "登录教务系统",
+                v -> { if (loggedIn) doLogout(); else startLogin(); }));
         c1.addView(primaryButton("修改账号密码", v -> showSettings()));
         box.addView(c1);
 
@@ -559,7 +610,7 @@ public class MainActivity extends Activity {
         runOnUiThread(() -> {
             loggedIn = v;
             if (statusView != null) statusView.setText(v ? "已登录：" + prefs.getString("acc", "") : "未登录");
-            if (currentTab == 0) switchTab(0);
+            if (currentTab == 0 || currentTab == 3) switchTab(currentTab);
         });
     }
 
@@ -1219,6 +1270,8 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 }
+
+
 
 
 

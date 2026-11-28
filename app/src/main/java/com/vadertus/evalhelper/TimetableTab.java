@@ -96,7 +96,6 @@ public class TimetableTab {
     public void render(boolean animateIn) {
         host.removeAllViews();
 
-        ScrollView sc = new ScrollView(act);
         LinearLayout page = new LinearLayout(act);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(10), dp(10), dp(10), dp(10));
@@ -268,7 +267,10 @@ public class TimetableTab {
             column.addView(block);
         }
 
-        page.addView(gridWrap);
+        ScrollView gridScroll = new ScrollView(act);
+        gridScroll.addView(gridWrap);
+        page.addView(gridScroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         TextView foot = new TextView(act);
         foot.setText("本周 " + count + " 节 · 左右滑动切周");
@@ -278,8 +280,7 @@ public class TimetableTab {
         foot.setGravity(Gravity.CENTER);
         page.addView(foot);
 
-        sc.addView(page);
-        host.addView(sc);
+        host.addView(page);
 
         if (animateIn && slideDir != 0) {
             float from = slideDir > 0 ? dp(60) : -dp(60);
@@ -301,7 +302,7 @@ public class TimetableTab {
                 return false;
             }
         });
-        sc.setOnTouchListener((v, e) -> {
+        gridScroll.setOnTouchListener((v, e) -> {
             gd.onTouchEvent(e);
             return false;
         });
@@ -366,4 +367,5 @@ public class TimetableTab {
                 .show();
     }
 }
+
 
