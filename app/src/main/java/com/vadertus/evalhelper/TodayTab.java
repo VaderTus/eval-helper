@@ -1,7 +1,6 @@
 package com.vadertus.evalhelper;
 
 import android.app.Activity;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
@@ -23,13 +22,13 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * 今日页：日期/周次、最近考试倒计时、今日/明日课程、近期考试。
+ * 今日页：日期/周次、最近考试倒计时、一键评随堂、今日课程、明日课程、考试列表。
  */
 public class TodayTab {
 
     private final Activity act;
     private final FrameLayout host;
-    private final int primary, sub, textColor, cardColor, lineColor, onPrimary;
+    private final int primary, onPrimary, sub, textColor, cardColor, lineColor;
 
     public TodayTab(Activity act, FrameLayout host, int primary, int onPrimary, int sub,
                     int textColor, int cardColor, int lineColor) {
@@ -67,15 +66,15 @@ public class TodayTab {
             JSONArray term = Cache.term(act, force);
             int week = JwEngine.currentWeek();
             JSONArray weekRows = Cache.week(act, week);
-            JSONObject numbers = JwEngine.examNumbers();
+            JSONObject numbers = Cache.examNumbers(act);
             act.runOnUiThread(() -> render(term, week, weekRows, numbers));
         }).start();
     }
 
     private static int todayXq() {
         Calendar c = Calendar.getInstance();
-        int dow = c.get(Calendar.DAY_OF_WEEK); // 1=Sun
-        return (dow + 5) % 7 + 1; // Mon=1
+        int dow = c.get(Calendar.DAY_OF_WEEK);
+        return (dow + 5) % 7 + 1;
     }
 
     private void render(JSONArray term, int week, JSONArray weekRows, JSONObject numbers) {
@@ -98,7 +97,7 @@ public class TodayTab {
         title.setTypeface(null, Typeface.BOLD);
         page.addView(title);
 
-        // 最近考试倒计时
+        // 考试
         JSONObject nearest = null;
         long nearestTime = Long.MAX_VALUE;
         long monday = JwEngine.firstMondayMillis();
@@ -118,17 +117,13 @@ public class TodayTab {
         Collections.sort(exams, new Comparator<JSONObject>() {
             @Override
             public int compare(JSONObject a, JSONObject b) {
-                long x = a.optLong("_examMillis"), y = b.optLong("_examMillis");
-                return Long.compare(x, y);
+                return Long.compare(a.optLong("_examMillis"), b.optLong("_examMillis"));
             }
         });
 
         page.addView(card(buildCountdown(nearest, nearestTime)));
-        page.addView(card(buildTodayCourses(week, weekRows)));
-        page.addView(card(buildTomorrow(term, week)));
-        page.addView(card(buildExams(exams, numbers)));
 
-        // 一键评随堂（占位）
+        // 一键评随堂（放在今日课程上方）
         TextView btn = new TextView(act);
         btn.setText("一键评随堂");
         btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
@@ -138,11 +133,15 @@ public class TodayTab {
         btn.setBackground(round(primary, 12));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(12);
+        lp.topMargin = dp(10);
         btn.setLayoutParams(lp);
         btn.setOnClickListener(v -> android.widget.Toast.makeText(act,
                 "暂无随堂评任务，等有任务时这个按钮就能用", android.widget.Toast.LENGTH_LONG).show());
         page.addView(btn);
+
+        page.addView(card(buildTodayCourses(week, weekRows)));
+        page.addView(card(buildTomorrow(term, week)));
+        page.addView(card(buildExams(exams, numbers)));
 
         sc.addView(page);
         host.addView(sc);
@@ -261,7 +260,7 @@ public class TodayTab {
     }
 
     private LinearLayout buildExams(List<JSONObject> exams, JSONObject numbers) {
-        LinearLayout box = section("近期考试");
+        LinearLayout box = section("考试列表");
         if (exams.isEmpty()) {
             TextView t = new TextView(act);
             t.setText("暂无待考");
@@ -269,9 +268,7 @@ public class TodayTab {
             box.addView(t);
             return box;
         }
-        int n = Math.min(3, exams.size());
-        for (int i = 0; i < n; i++) {
-            JSONObject r = exams.get(i);
+        for (JSONObject r : exams) {
             LinearLayout row = new LinearLayout(act);
             row.setOrientation(LinearLayout.VERTICAL);
             row.setPadding(0, dp(8), 0, 0);
@@ -311,7 +308,8 @@ public class TodayTab {
         name.setTextColor(textColor);
         col.addView(name);
         TextView where = new TextView(act);
-        where.setText(r.optString("jxcdmc").isEmpty() ? "地点未定" : r.optString("jxcdmc"));
+        String room = r.optString("jxcdmc");
+        where.setText(room.isEmpty() ? "不用场地" : room);
         where.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         where.setTextColor(sub);
         col.addView(where);
@@ -371,4 +369,3 @@ public class TodayTab {
         return new SimpleDateFormat("M月d日 HH:mm").format(new java.util.Date(t));
     }
 }
-

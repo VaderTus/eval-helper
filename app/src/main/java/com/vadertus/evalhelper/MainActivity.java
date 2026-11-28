@@ -140,7 +140,7 @@ public class MainActivity extends Activity {
         nav.setOrientation(LinearLayout.HORIZONTAL);
         nav.setBackgroundColor(cardColor);
         nav.setPadding(0, dp(6), 0, dp(6));
-        String[] tabs = {"🌤 今日", "📝 评教", "📅 课表", "⚙️ 设置"};
+        String[] tabs = {"🌤 今日", "📅 课表", "📝 评课", "⚙️ 设置"};
         for (int i = 0; i < tabs.length; i++) {
             final int idx = i;
             TextView t = new TextView(this);
@@ -225,8 +225,8 @@ public class MainActivity extends Activity {
         }
         content.removeAllViews();
         if (idx == 0) buildTodayTab();
-        else if (idx == 1) buildEvalTab();
-        else if (idx == 2) buildTimetableTab();
+        else if (idx == 1) buildTimetableTab();
+        else if (idx == 2) buildEvalTab();
         else buildSettingsTab();
     }
 
@@ -371,7 +371,7 @@ public class MainActivity extends Activity {
                             if (o != null && !sigStr.equals(o.optString("sig"))) kept.put(o);
                         }
                         saveTemplates(kept);
-                        switchTab(1);
+                        switchTab(2);
                     })
                     .setNegativeButton("取消", null)
                     .show());
@@ -463,7 +463,7 @@ public class MainActivity extends Activity {
                                     if (o != null && !sig.equals(o.optString("sig"))) kept.put(o);
                                 }
                                 saveTemplates(kept);
-                                switchTab(1);
+                                switchTab(2);
                             })
                             .setNegativeButton("取消", null)
                             .show();
@@ -808,7 +808,7 @@ public class MainActivity extends Activity {
             all.put(tpl);
             saveTemplates(all);
             Toast.makeText(this, "模板已创建", Toast.LENGTH_SHORT).show();
-            switchTab(1);
+            switchTab(2);
         } catch (Exception e) {
             Toast.makeText(this, "保存失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
@@ -926,7 +926,7 @@ public class MainActivity extends Activity {
                         all.put(index, tpl);
                         saveTemplates(all);
                         Toast.makeText(this, "模板已更新", Toast.LENGTH_SHORT).show();
-                        switchTab(1);
+                        switchTab(2);
                     } catch (Exception e) {
                         Toast.makeText(this, "保存失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
                     }
@@ -1219,6 +1219,7 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 }
+
 
 
 

@@ -71,6 +71,18 @@ public class Cache {
         return getArray(c, "term");
     }
 
+    public static JSONObject examNumbers(Context c) {
+        long ts = sp(c).getLong("numbersTs", 0);
+        String s = get(c, "numbers");
+        if (s != null && System.currentTimeMillis() - ts < 24L * 3600 * 1000) {
+            try { return new JSONObject(s); } catch (Exception e) { }
+        }
+        JSONObject n = JwEngine.examNumbers();
+        put(c, "numbers", n.toString());
+        sp(c).edit().putLong("numbersTs", System.currentTimeMillis()).apply();
+        return n;
+    }
+
     public static JSONArray week(Context c, int week) {
         try {
             JSONArray fresh = JwEngine.fetchWeek(week);
@@ -83,3 +95,4 @@ public class Cache {
         }
     }
 }
+

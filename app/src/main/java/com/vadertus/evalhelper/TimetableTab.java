@@ -135,13 +135,31 @@ public class TimetableTab {
         head.addView(next);
         page.addView(head);
 
-        // 星期表头（左侧留出节次列宽）
+        // 表头：月份 + 星期 + 日期号
+        long monday = JwEngine.firstMondayMillis();
+        int month = 0;
+        int[] days = new int[7];
+        if (monday > 0) {
+            java.util.Calendar c = java.util.Calendar.getInstance();
+            c.setTimeInMillis(monday + (long) (week - 1) * 7 * 86400000L);
+            month = c.get(java.util.Calendar.MONTH) + 1;
+            for (int i = 0; i < 7; i++) {
+                java.util.Calendar d = java.util.Calendar.getInstance();
+                d.setTimeInMillis(monday + ((long) (week - 1) * 7 + i) * 86400000L);
+                days[i] = d.get(java.util.Calendar.DAY_OF_MONTH);
+            }
+        }
+
         LinearLayout dayRow = new LinearLayout(act);
         dayRow.setOrientation(LinearLayout.HORIZONTAL);
         dayRow.setPadding(0, dp(8), 0, dp(2));
-        TextView spacer = new TextView(act);
-        spacer.setLayoutParams(new LinearLayout.LayoutParams(dp(42), ViewGroup.LayoutParams.WRAP_CONTENT));
-        dayRow.addView(spacer);
+        TextView monthCell = new TextView(act);
+        monthCell.setText(month > 0 ? (month + "\n月") : "");
+        monthCell.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
+        monthCell.setTextColor(sub);
+        monthCell.setGravity(Gravity.CENTER);
+        monthCell.setLayoutParams(new LinearLayout.LayoutParams(dp(42), ViewGroup.LayoutParams.WRAP_CONTENT));
+        dayRow.addView(monthCell);
         for (String d : DAYS) {
             TextView t = new TextView(act);
             t.setText(d);
@@ -151,6 +169,30 @@ public class TimetableTab {
             dayRow.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
         page.addView(dayRow);
+
+        LinearLayout dateRow = new LinearLayout(act);
+        dateRow.setOrientation(LinearLayout.HORIZONTAL);
+        dateRow.setPadding(0, 0, 0, dp(2));
+        TextView spacer2 = new TextView(act);
+        spacer2.setLayoutParams(new LinearLayout.LayoutParams(dp(42), ViewGroup.LayoutParams.WRAP_CONTENT));
+        dateRow.addView(spacer2);
+
+        int todayDom = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_MONTH);
+        for (int i = 0; i < 7; i++) {
+            TextView t = new TextView(act);
+            t.setText(days[i] > 0 ? String.valueOf(days[i]) : "");
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            t.setGravity(Gravity.CENTER);
+            if (days[i] == todayDom) {
+                t.setTextColor(Color.WHITE);
+                t.setBackground(round(primary, 20));
+                t.setTypeface(null, Typeface.BOLD);
+            } else {
+                t.setTextColor(textColor);
+            }
+            dateRow.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        page.addView(dateRow);
 
         // 网格：左列节次 + 7 天
         gridWrap = new LinearLayout(act);
@@ -200,7 +242,8 @@ public class TimetableTab {
 
             FrameLayout column = (FrameLayout) daysBox.getChildAt(day - 1);
             TextView block = new TextView(act);
-            block.setText(shortName(r) + "\n@" + (r.optString("jxcdmc").isEmpty() ? "待定" : r.optString("jxcdmc")));
+            String room = r.optString("jxcdmc");
+            block.setText(shortName(r) + "\n@" + (room.isEmpty() ? "不用场地" : room));
             block.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8);
             block.setTextColor(Color.WHITE);
             block.setPadding(dp(2), dp(2), dp(2), dp(2));
@@ -266,6 +309,8 @@ public class TimetableTab {
 
     private void goWeek(int dir) {
         if (loading) return;
+        if (dir > 0 && week >= 20) return;
+        if (dir < 0 && week <= 1) return;
         slideDir = dir;
         // 先滑出，再加载
         float to = dir > 0 ? -dp(60) : dp(60);
@@ -321,3 +366,4 @@ public class TimetableTab {
                 .show();
     }
 }
+
