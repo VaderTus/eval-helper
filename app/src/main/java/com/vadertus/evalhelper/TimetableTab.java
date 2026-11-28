@@ -244,15 +244,14 @@ public class TimetableTab {
             String room = r.optString("jxcdmc");
             block.setText(shortName(r) + "\n@" + (room.isEmpty() ? "不用场地" : room));
             block.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
-            block.setTextColor(Color.WHITE);
+            block.setTextColor(textColor);
             block.setPadding(dp(2), dp(2), dp(2), dp(2));
             block.setGravity(Gravity.TOP);
 
-            int color = parseColor(r.optString("bgcolor"));
-            if (color == 0) color = primary;
             GradientDrawable g = new GradientDrawable();
-            g.setColor(color);
+            g.setColor(cardColor);
             g.setCornerRadius(dp(5));
+            g.setStroke(dp(1), lineColor);
             block.setBackground(g);
 
             FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
@@ -286,7 +285,8 @@ public class TimetableTab {
             float from = slideDir > 0 ? dp(60) : -dp(60);
             gridWrap.setTranslationX(from);
             gridWrap.setAlpha(0.3f);
-            gridWrap.animate().translationX(0f).alpha(1f).setDuration(180).start();
+            gridWrap.animate().translationX(0f).alpha(1f).setDuration(220)
+                    .setInterpolator(new android.view.animation.OvershootInterpolator(0.5f)).start();
         }
 
         final GestureDetector gd = new GestureDetector(act, new GestureDetector.SimpleOnGestureListener() {
@@ -367,6 +367,8 @@ public class TimetableTab {
                 .show();
     }
 }
+
+
 
 
 

@@ -23,6 +23,7 @@ import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -55,21 +56,21 @@ public class MainActivity extends Activity {
                 & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
                 == android.content.res.Configuration.UI_MODE_NIGHT_YES;
         if (night) {
-            primary = 0xFF8CD6C0;
-            onPrimary = 0xFF00382D;
-            bgColor = 0xFF0E1513;
-            cardColor = 0xFF1B2421;
-            lineColor = 0xFF2C3833;
-            textColor = 0xFFEAF4EF;
-            subColor = 0xFFA7BDB3;
+            primary = 0xFFF2F2F2;
+            onPrimary = 0xFF050505;
+            bgColor = 0xFF050505;
+            cardColor = 0xFF0D0D0D;
+            lineColor = 0xFF262626;
+            textColor = 0xFFF2F2F2;
+            subColor = 0xFF8A8A8A;
         } else {
-            primary = 0xFF0E7C66;
+            primary = 0xFF111111;
             onPrimary = 0xFFFFFFFF;
-            bgColor = 0xFFF7FBF8;
+            bgColor = 0xFFFFFFFF;
             cardColor = 0xFFFFFFFF;
-            lineColor = 0xFFE3EEE9;
-            textColor = 0xFF17211D;
-            subColor = 0xFF6B7F77;
+            lineColor = 0xFFE4E4E4;
+            textColor = 0xFF111111;
+            subColor = 0xFF777777;
         }
     }
 
@@ -140,16 +141,34 @@ public class MainActivity extends Activity {
         nav.setOrientation(LinearLayout.HORIZONTAL);
         nav.setBackgroundColor(cardColor);
         nav.setPadding(0, dp(6), 0, dp(6));
-        String[] tabs = {"🌤 今日", "📅 课表", "📝 评课", "⚙️ 设置"};
+        String[] tabs = {"今日", "课表", "评课", "设置"};
+        int[] icons = {R.drawable.ic_today, R.drawable.ic_calendar, R.drawable.ic_edit, R.drawable.ic_settings};
         for (int i = 0; i < tabs.length; i++) {
             final int idx = i;
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setGravity(Gravity.CENTER);
+            item.setPadding(0, dp(8), 0, dp(6));
+
+            ImageView iv = new ImageView(this);
+            iv.setImageResource(icons[i]);
+            iv.setColorFilter(i == 0 ? primary : subColor);
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(22), dp(22));
+            iv.setLayoutParams(ilp);
+            item.addView(iv);
+
             TextView t = new TextView(this);
             t.setText(tabs[i]);
-            t.setGravity(Gravity.CENTER);
-            t.setPadding(0, dp(10), 0, dp(10));
-            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-            t.setOnClickListener(v -> switchTab(idx));
-            nav.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            t.setTextColor(i == 0 ? primary : subColor);
+            t.setPadding(0, dp(3), 0, 0);
+            item.addView(t);
+
+            navIcons.add(iv);
+            navLabels.add(t);
+
+            item.setOnClickListener(v -> switchTab(idx));
+            nav.addView(item, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
         shell.addView(nav, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -164,6 +183,8 @@ public class MainActivity extends Activity {
     }
 
     private LinearLayout nav;
+    private final java.util.List<ImageView> navIcons = new java.util.ArrayList<>();
+    private final java.util.List<TextView> navLabels = new java.util.ArrayList<>();
 
     private int dp(int v) {
         return (int) (v * getResources().getDisplayMetrics().density);
@@ -202,10 +223,10 @@ public class MainActivity extends Activity {
         TextView b = new TextView(this);
         b.setText(text);
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        b.setTextColor(onPrimary);
+        b.setTextColor(primary);
         b.setGravity(Gravity.CENTER);
         b.setPadding(dp(12), dp(12), dp(12), dp(12));
-        b.setBackground(round(primary, 12, 0));
+        b.setBackground(round(0x00000000, 12, lineColor));
         b.setOnClickListener(l);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -218,10 +239,9 @@ public class MainActivity extends Activity {
         currentTab = idx;
         if (nav != null) nav.setBackgroundColor(cardColor);
         if (content != null) content.setBackgroundColor(bgColor);
-        for (int i = 0; i < nav.getChildCount(); i++) {
-            TextView t = (TextView) nav.getChildAt(i);
-            t.setTextColor(i == idx ? primary : subColor);
-            t.setTypeface(null, i == idx ? Typeface.BOLD : Typeface.NORMAL);
+        for (int i = 0; i < navLabels.size(); i++) {
+            navLabels.get(i).setTextColor(i == idx ? primary : subColor);
+            navIcons.get(i).setColorFilter(i == idx ? primary : subColor);
         }
         content.removeAllViews();
         if (idx == 0) buildTodayTab();
@@ -1270,6 +1290,9 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 }
+
+
+
 
 
 
