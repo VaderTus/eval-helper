@@ -7,16 +7,19 @@ import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.text.InputType;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.ViewGroup;
+import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
-import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -28,22 +31,27 @@ import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends Activity {
 
-    private static final String LOGIN_URL = "https://zhjw.smu.edu.cn/";
+    private static final String BASE = "https://zhjw.smu.edu.cn";
+    private static final String LOGIN_URL = BASE + "/";
+    private static final String HOME_URL = BASE + "/new/welcome.page?ui=new";
     private static final String PREFS = "eval_helper";
 
     private WebView webView;
-    private TextView status;
+    private TextView statusView;
+    private TextView logView;
+    private Button loginButton;
     private SharedPreferences prefs;
+
     private boolean loginRequested = false;
     private boolean injected = false;
+    private boolean loggedIn = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
+        FrameLayout root = new FrameLayout(this);
 
         webView = new WebView(this);
         WebSettings s = webView.getSettings();
@@ -65,44 +73,101 @@ public class MainActivity extends Activity {
                 } else if (loginRequested && url.contains("welcome.page")) {
                     loginRequested = false;
                     injected = false;
-                    setStatus("登录成功");
+                    setLoggedIn(true);
+                } else if (!loginRequested && url.contains("welcome.page")) {
+                    setLoggedIn(true);
+                } else if (!loginRequested && url.endsWith("zhjw.smu.edu.cn/")) {
+                    setLoggedIn(false);
                 }
             }
         });
+        root.addView(webView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        root.addView(webView, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        ScrollView panel = new ScrollView(this);
+        panel.setBackgroundColor(Color.WHITE);
+        panel.setFillViewport(true);
 
-        status = new TextView(this);
-        status.setText("就绪");
-        status.setTextSize(12);
-        status.setPadding(24, 12, 24, 12);
-        status.setBackgroundColor(Color.parseColor("#F2F2F2"));
-        root.addView(status, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(24), dp(20), dp(20));
 
-        LinearLayout bar = new LinearLayout(this);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setGravity(Gravity.CENTER);
+        TextView title = new TextView(this);
+        title.setText("评课助手");
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        title.setTextColor(Color.parseColor("#111111"));
+        box.addView(title);
 
-        Button btnConfig = new Button(this);
-        btnConfig.setText("设置账号");
-        btnConfig.setOnClickListener(v -> showSettings());
+        statusView = new TextView(this);
+        statusView.setText("检查中…");
+        statusView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        statusView.setTextColor(Color.parseColor("#666666"));
+        statusView.setPadding(0, dp(8), 0, dp(16));
+        box.addView(statusView);
 
-        Button btnLogin = new Button(this);
-        btnLogin.setText("一键登录");
-        btnLogin.setOnClickListener(v -> startLogin());
+        loginButton = button("登录教务系统", v -> {
+            if (loggedIn) {
+                doLogout();
+            } else {
+                startLogin();
+            }
+        });
+        box.addView(loginButton);
 
-        bar.addView(btnConfig, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        bar.addView(btnLogin, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        root.addView(bar);
+        box.addView(button("设置账号", v -> showSettings()));
+        box.addView(button("检查待评", v -> checkTasks()));
+
+        logView = new TextView(this);
+        logView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        logView.setTextColor(Color.parseColor("#333333"));
+        logView.setPadding(0, dp(16), 0, 0);
+        logView.setTextIsSelectable(true);
+        box.addView(logView);
+
+        panel.addView(box);
+        root.addView(panel, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         setContentView(root);
-        webView.loadUrl(LOGIN_URL);
+
+        webView.loadUrl(HOME_URL);
     }
 
-    private void setStatus(String text) {
-        runOnUiThread(() -> status.setText(text));
+    private int dp(int v) {
+        return (int) (v * getResources().getDisplayMetrics().density);
+    }
+
+    private Button button(String text, android.view.View.OnClickListener l) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setAllCaps(false);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(10);
+        b.setLayoutParams(lp);
+        b.setOnClickListener(l);
+        return b;
+    }
+
+    private void setStatus(String t) {
+        runOnUiThread(() -> statusView.setText(t));
+    }
+
+    private void setLoggedIn(boolean v) {
+        runOnUiThread(() -> {
+            loggedIn = v;
+            if (v) {
+                statusView.setText("已登录：" + prefs.getString("acc", ""));
+                loginButton.setText("退出登录");
+            } else {
+                statusView.setText("未登录");
+                loginButton.setText("登录教务系统");
+            }
+        });
+    }
+
+    private void appendLog(String t) {
+        runOnUiThread(() -> logView.setText(t));
     }
 
     private void startLogin() {
@@ -114,24 +179,45 @@ public class MainActivity extends Activity {
         }
         loginRequested = true;
         injected = false;
-        setStatus("正在加载登录页…");
+        setStatus("正在登录…");
         webView.loadUrl(LOGIN_URL);
+    }
+
+    private void doLogout() {
+        CookieManager.getInstance().removeAllCookies(null);
+        CookieManager.getInstance().flush();
+        setLoggedIn(false);
+        webView.loadUrl(LOGIN_URL);
+    }
+
+    private void checkTasks() {
+        if (!loggedIn) {
+            Toast.makeText(this, "请先登录", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        setStatus("正在检查待评…");
+        injectAsset("check_tasks.js");
     }
 
     private void injectLoginScript() {
         String acc = prefs.getString("acc", "");
         String pwd = prefs.getString("pwd", "");
-        String script;
         try {
-            script = "window.__ACC__=" + JSONObject.quote(acc)
-                    + ";window.__PWD__=" + JSONObject.quote(pwd) + ";"
-                    + readAsset("run_login.js");
+            String script = "window.__ACC__=" + JSONObject.quote(acc)
+                    + ";window.__PWD__=" + JSONObject.quote(pwd) + ";" + readAsset("run_login.js");
+            setStatus("正在自动过验证码…");
+            webView.evaluateJavascript(script, null);
         } catch (Exception e) {
             setStatus("读取脚本失败: " + e.getMessage());
-            return;
         }
-        setStatus("正在自动登录…");
-        webView.evaluateJavascript(script, null);
+    }
+
+    private void injectAsset(String name) {
+        try {
+            webView.evaluateJavascript(readAsset(name), null);
+        } catch (Exception e) {
+            setStatus("读取脚本失败: " + e.getMessage());
+        }
     }
 
     private String readAsset(String name) throws Exception {
@@ -147,19 +233,23 @@ public class MainActivity extends Activity {
     private void showSettings() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(48, 32, 48, 16);
+        box.setPadding(dp(24), dp(16), dp(24), dp(8));
 
-        EditText eAcc = new EditText(this);
-        eAcc.setHint("学号");
+        TextView hint = new TextView(this);
+        hint.setText("学号");
+        box.addView(hint);
+
+        android.widget.EditText eAcc = new android.widget.EditText(this);
         eAcc.setText(prefs.getString("acc", ""));
-        eAcc.setInputType(InputType.TYPE_CLASS_TEXT);
+        box.addView(eAcc);
 
-        EditText ePwd = new EditText(this);
-        ePwd.setHint("密码");
+        TextView hint2 = new TextView(this);
+        hint2.setText("密码");
+        box.addView(hint2);
+
+        android.widget.EditText ePwd = new android.widget.EditText(this);
         ePwd.setText(prefs.getString("pwd", ""));
         ePwd.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-
-        box.addView(eAcc);
         box.addView(ePwd);
 
         new AlertDialog.Builder(this)
@@ -187,7 +277,14 @@ public class MainActivity extends Activity {
                 } else if ("done".equals(type)) {
                     setStatus("验证码已提交，等待登录…");
                 } else if ("error".equals(type)) {
-                    setStatus("失败: " + o.optString("msg"));
+                    setStatus("失败：" + o.optString("msg"));
+                } else if ("tasks".equals(type)) {
+                    setStatus("学期 " + o.optString("xnxqdm")
+                            + "｜课程评价 " + o.optInt("kcpjTotal")
+                            + " 门｜随堂评价今天 " + o.optInt("ktpjTotal") + " 条");
+                    appendLog("kcpj 字段: " + o.optString("kcpjKeys")
+                            + "\n\n样本: " + String.valueOf(o.opt("kcpjSample"))
+                            + "\n\n随堂样本: " + String.valueOf(o.opt("ktpjSample")));
                 }
             } catch (Exception e) {
                 setStatus("bridge: " + json);
@@ -197,11 +294,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
-        } else {
-            super.onBackPressed();
-        }
+        super.onBackPressed();
     }
 
     @Override
@@ -213,4 +306,3 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 }
-
