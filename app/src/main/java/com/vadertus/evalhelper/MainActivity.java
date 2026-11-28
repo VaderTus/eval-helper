@@ -392,14 +392,25 @@ public class MainActivity extends Activity {
         box.addView(c1);
 
         LinearLayout c2 = card();
-        c2.addView(title("关于", 16, textColor));
+        c2.addView(title("后台引擎", 16, textColor));
+        TextView engHint = new TextView(this);
+        engHint.setText("纯 HTTP 引擎，不依赖页面。自检只读，不会提交任何东西。");
+        engHint.setTextColor(subColor);
+        engHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        engHint.setPadding(0, dp(6), 0, dp(6));
+        c2.addView(engHint);
+        c2.addView(primaryButton("后台引擎自检", v -> runSelfCheck()));
+        box.addView(c2);
+
+        LinearLayout c3 = card();
+        c3.addView(title("关于", 16, textColor));
         TextView about = new TextView(this);
         about.setText("评课助手 · 开源项目\nhttps://github.com/VaderTus/eval-helper");
         about.setTextColor(subColor);
         about.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         about.setPadding(0, dp(6), 0, 0);
-        c2.addView(about);
-        box.addView(c2);
+        c3.addView(about);
+        box.addView(c3);
 
         sc.addView(box);
         content.addView(sc);
@@ -466,6 +477,18 @@ public class MainActivity extends Activity {
             if (t != null && sig.equals(t.optString("sig"))) return t;
         }
         return null;
+    }
+
+    private void runSelfCheck() {
+        setStatus("自检中…");
+        new Thread(() -> {
+            final String r = JwEngine.selfCheck();
+            runOnUiThread(() -> new AlertDialog.Builder(this)
+                    .setTitle("后台引擎自检")
+                    .setMessage(r)
+                    .setPositiveButton("好", null)
+                    .show());
+        }).start();
     }
 
     private void createTemplateDialog(String sig, JSONArray meta) {

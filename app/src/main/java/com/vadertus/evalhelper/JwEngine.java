@@ -1,0 +1,281 @@
+package com.vadertus.evalhelper;
+
+import android.webkit.CookieManager;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import org.jsoup.select.Elements;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.Calendar;
+
+/**
+ * 纯 HTTP 的教务访问层（不依赖 WebView）。
+ * 只用于后台定时任务；前台仍然可以让页面跑 JS。
+ */
+public class JwEngine {
+
+    public static final String BASE = "https://zhjw.smu.edu.cn";
+
+    public static String cookie() {
+        String c = CookieManager.getInstance().getCookie(BASE);
+        return c == null ? "" : c;
+    }
+
+    public static String request(String path, String body) throws Exception {
+        HttpURLConnection conn = (HttpURLConnection) new URL(BASE + path).openConnection();
+        conn.setRequestMethod(body == null ? "GET" : "POST");
+        conn.setConnectTimeout(15000);
+        conn.setReadTimeout(25000);
+        conn.setRequestProperty("Cookie", cookie());
+        conn.setRequestProperty("Referer", BASE + "/new/student/ktpj");
+        conn.setRequestProperty("X-Requested-With", "XMLHttpRequest");
+        conn.setRequestProperty("User-Agent",
+                "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36");
+        conn.setInstanceFollowRedirects(true);
+        if (body != null) {
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8");
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(body.getBytes(StandardCharsets.UTF_8));
+            }
+        }
+        int code = conn.getResponseCode();
+        InputStream is = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = is.read(buf)) > 0) bos.write(buf, 0, n);
+        return bos.toString("UTF-8");
+    }
+
+    public static boolean sessionAlive() {
+        try {
+            String r = request("/new/student/ktpj/xsktpjData", "jsrq=" + today() + "&page=1&rows=1&sort=jsrq,+jcdm2&order=desc");
+            JSONObject j = new JSONObject(r);
+            return !"-401".equals(j.optString("code"));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public static String today() {
+        Calendar c = Calendar.getInstance();
+        return String.format("%04d-%02d-%02d", c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH));
+    }
+
+    public static String semesterCode() {
+        Calendar c = Calendar.getInstance();
+        int y = c.get(Calendar.YEAR);
+        int m = c.get(Calendar.MONTH) + 1;
+        return m >= 8 ? (y + "01") : ((y - 1) + "02");
+    }
+
+    /** 拉课程评价列表，返回带结构的任务数组 */
+    public static JSONArray fetchTasks() throws Exception {
+        String xnxqdm = semesterCode();
+        String body = "xnxqdm=" + xnxqdm + "&primarySort=+kcbh+asc&page=1&rows=80&sort=kcbh&order=asc";
+        JSONObject j = new JSONObject(request("/new/student/kcpj/xskcpjData", body));
+        JSONArray rows = j.optJSONArray("rows");
+        JSONArray out = new JSONArray();
+        long now = System.currentTimeMillis();
+        for (int i = 0; rows != null && i < rows.length(); i++) {
+            JSONObject r = rows.getJSONObject(i);
+            long t = parseTime(r.optString("jksj"));
+            String status = r.optString("pjdm").isEmpty() ? (t > 0 && t <= now ? "pending" : "notyet") : "done";
+            JSONObject o = new JSONObject();
+            o.put("kcmc", r.optString("kcmc"));
+            o.put("kcrwdm", r.optString("kcrwdm"));
+            o.put("wjdm", r.optString("wjdm"));
+            o.put("xnxqdm", r.optString("xnxqdm", xnxqdm));
+            o.put("jksj", r.optString("jksj"));
+            o.put("status", status);
+            if ("pending".equals(status)) {
+                FormParsed fp = parseForm(r.optString("kcrwdm"), r.optString("wjdm"), o.optString("xnxqdm"));
+                o.put("sig", fp.sig);
+                o.put("meta", fp.meta);
+            }
+            out.put(o);
+        }
+        return out;
+    }
+
+    static long parseTime(String s) {
+        try {
+            java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+            return f.parse(s).getTime();
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    public static class FormParsed {
+        public String sig = "";
+        public JSONArray meta = new JSONArray();
+        public String html = "";
+    }
+
+    public static FormParsed parseForm(String kcrwdm, String wjdm, String xnxqdm) {
+        FormParsed fp = new FormParsed();
+        try {
+            String url = "/new/student/kcpj/pj.page?kcrwdm=" + kcrwdm + "&wjdm=" + wjdm + "&xnxqdm=" + xnxqdm;
+            String html = request(url, null);
+            fp.html = html;
+            Document doc = Jsoup.parse(html);
+            Elements qs = doc.select("div.question");
+            StringBuilder sig = new StringBuilder();
+            for (Element q : qs) {
+                String tx = q.attr("data-txdm");
+                if (sig.length() > 0) sig.append(",");
+                sig.append(tx);
+                JSONObject m = new JSONObject();
+                m.put("t", tx);
+                Element h3 = q.selectFirst("h3");
+                String plain = h3 != null ? h3.text() : "";
+                m.put("text", plain.length() > 40 ? plain.substring(0, 40) : plain);
+                JSONArray opts = new JSONArray();
+                if ("1".equals(tx)) {
+                    Elements ins = q.select("input.radio.pjzb");
+                    for (Element in : ins) opts.put(in.attr("data-mc"));
+                }
+                m.put("opts", opts);
+                fp.meta.put(m);
+            }
+            fp.sig = sig.toString();
+        } catch (Exception e) {
+            fp.sig = "ERR";
+        }
+        return fp;
+    }
+
+    /** 按模板作答并提交，返回是否成功 */
+    public static boolean submit(String kcmc, String kcrwdm, String wjdm, String xnxqdm, JSONArray answers) {
+        try {
+            String url = "/new/student/kcpj/pj.page?kcrwdm=" + kcrwdm + "&wjdm=" + wjdm + "&xnxqdm=" + xnxqdm;
+            Document doc = Jsoup.parse(request(url, null));
+            Elements qs = doc.select("div.question");
+            JSONArray dt = new JSONArray();
+            double wtpf = 0;
+
+            for (int i = 0; i < qs.size(); i++) {
+                Element q = qs.get(i);
+                String tx = q.attr("data-txdm");
+                String zbdm = q.attr("data-zbdm");
+                Element h3 = q.selectFirst("h3");
+                String zbmc = h3 != null ? h3.html() : "";
+                JSONObject ans = answers != null && i < answers.length() ? answers.optJSONObject(i) : null;
+
+                if ("5".equals(tx)) {
+                    Element pj = q.selectFirst(".raty.pjzb");
+                    if (pj == null) continue;
+                    double fz = Double.parseDouble(pj.attr("data-fz"));
+                    JSONArray opts = new JSONArray(pj.attr("data-wtxm"));
+                    if (opts.length() == 0) continue;
+                    int score = ans != null ? ans.optInt("score", 5) : 5;
+                    if (score > opts.length()) score = opts.length();
+                    JSONObject sel = opts.getJSONObject(score - 1);
+                    double got = fz / opts.length() * score;
+                    wtpf += got;
+                    JSONObject d = new JSONObject();
+                    d.put("txdm", "5");
+                    d.put("zbdm", zbdm);
+                    d.put("zbmc", zbmc);
+                    d.put("zbxmdm", sel.optString("zbxmdm"));
+                    d.put("fz", got);
+                    StringBuilder stars = new StringBuilder();
+                    for (int k = 0; k < score; k++) stars.append("★");
+                    d.put("dtjg", stars.toString());
+                    dt.put(d);
+                } else if ("1".equals(tx)) {
+                    Elements ins = q.select("input.radio.pjzb");
+                    if (ins.isEmpty()) continue;
+                    String want = ans != null ? ans.optString("match") : "";
+                    Element target = null;
+                    for (Element in : ins) {
+                        if (!want.isEmpty() && want.equals(in.attr("data-mc"))) { target = in; break; }
+                    }
+                    if (target == null) {
+                        int idx = ans != null ? ans.optInt("index", 0) : 0;
+                        if (idx < 0 || idx >= ins.size()) idx = 0;
+                        target = ins.get(idx);
+                    }
+                    JSONObject d = new JSONObject();
+                    d.put("txdm", "1");
+                    d.put("zbdm", zbdm);
+                    d.put("zbmc", zbmc);
+                    d.put("zbxmdm", target.attr("value"));
+                    d.put("fz", 0);
+                    d.put("dtjg", target.attr("data-mc"));
+                    dt.put(d);
+                } else if ("3".equals(tx)) {
+                    String txt = ans != null ? ans.optString("text", "无") : "无";
+                    JSONObject d = new JSONObject();
+                    d.put("txdm", "3");
+                    d.put("zbdm", zbdm);
+                    d.put("zbmc", zbmc);
+                    d.put("fz", 0);
+                    d.put("dtjg", txt);
+                    dt.put(d);
+                }
+            }
+
+            String body = "xnxqdm=" + enc(xnxqdm) + "&wjdm=" + enc(wjdm) + "&kcrwdm=" + enc(kcrwdm)
+                    + "&pfsm=" + enc("") + "&wtpf=" + wtpf + "&dt=" + enc(dt.toString());
+            String resp = request("/new/student/kcpj/savePj", body);
+            return new JSONObject(resp).optInt("code", -1) == 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    static String enc(String s) {
+        try {
+            return java.net.URLEncoder.encode(s == null ? "" : s, "UTF-8");
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** 自检：不写任何数据，只读 */
+    public static String selfCheck() {
+        StringBuilder sb = new StringBuilder();
+        try {
+            String ck = cookie();
+            sb.append("cookie: ").append(ck.isEmpty() ? "空" : (ck.length() + " 字符")).append("\n");
+            if (ck.isEmpty()) return sb + "没有登录态，请先登录";
+            boolean alive = sessionAlive();
+            sb.append("session: ").append(alive ? "有效" : "失效").append("\n");
+            JSONArray tasks = fetchTasks();
+            int pending = 0, done = 0, notyet = 0;
+            for (int i = 0; i < tasks.length(); i++) {
+                String st = tasks.getJSONObject(i).optString("status");
+                if ("pending".equals(st)) pending++;
+                else if ("done".equals(st)) done++;
+                else notyet++;
+            }
+            sb.append("课程: 共 ").append(tasks.length())
+                    .append("，可评 ").append(pending)
+                    .append("，已评 ").append(done)
+                    .append("，未结课 ").append(notyet).append("\n");
+            for (int i = 0; i < tasks.length(); i++) {
+                JSONObject t = tasks.getJSONObject(i);
+                if ("pending".equals(t.optString("status"))) {
+                    sb.append("· ").append(t.optString("kcmc"))
+                            .append(" 结构=").append(t.optString("sig"))
+                            .append("\n");
+                }
+            }
+        } catch (Exception e) {
+            sb.append("ERR ").append(e.getMessage());
+        }
+        return sb.toString();
+    }
+}

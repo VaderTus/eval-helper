@@ -41,3 +41,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
+
+dependencies {
+    implementation("org.jsoup:jsoup:1.17.2")
+}
+
