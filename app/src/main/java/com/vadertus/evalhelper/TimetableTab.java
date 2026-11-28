@@ -30,6 +30,7 @@ public class TimetableTab {
     private final Activity act;
     private final FrameLayout host;
     private final int primary, sub, textColor, cardColor, lineColor;
+    private final Themes.Palette palette;
 
     private int week;
     private JSONArray rows = new JSONArray();
@@ -40,7 +41,7 @@ public class TimetableTab {
     private int slideDir = 0;
 
     public TimetableTab(Activity act, FrameLayout host, int primary, int sub, int textColor,
-                        int cardColor, int lineColor) {
+                        int cardColor, int lineColor, Themes.Palette palette) {
         this.act = act;
         this.host = host;
         this.primary = primary;
@@ -48,6 +49,7 @@ public class TimetableTab {
         this.textColor = textColor;
         this.cardColor = cardColor;
         this.lineColor = lineColor;
+        this.palette = palette;
         this.week = JwEngine.currentWeek();
     }
 
@@ -248,11 +250,12 @@ public class TimetableTab {
             block.setPadding(dp(2), dp(2), dp(2), dp(2));
             block.setGravity(Gravity.TOP);
 
+            int blockColor = Themes.blockColor(palette, r.optString("kcmc"));
             GradientDrawable g = new GradientDrawable();
-            g.setColor(cardColor);
+            g.setColor(blockColor);
             g.setCornerRadius(dp(5));
-            g.setStroke(dp(1), lineColor);
             block.setBackground(g);
+            block.setTextColor(Themes.isDark(blockColor) ? Color.WHITE : 0xFF151515);
 
             FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, cellH * (en - st + 1) - dp(3));
@@ -367,6 +370,7 @@ public class TimetableTab {
                 .show();
     }
 }
+
 
 
 

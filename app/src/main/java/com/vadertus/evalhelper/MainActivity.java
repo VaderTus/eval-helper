@@ -51,27 +51,22 @@ public class MainActivity extends Activity {
 
     private int primary, onPrimary, bgColor, cardColor, lineColor, textColor, subColor;
 
+    private Themes.Palette palette;
+    private int themeIndex = 0;
+
     private void applyThemeColors() {
-        boolean night = (getResources().getConfiguration().uiMode
-                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
-                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-        if (night) {
-            primary = 0xFFF2F2F2;
-            onPrimary = 0xFF050505;
-            bgColor = 0xFF050505;
-            cardColor = 0xFF0D0D0D;
-            lineColor = 0xFF262626;
-            textColor = 0xFFF2F2F2;
-            subColor = 0xFF8A8A8A;
-        } else {
-            primary = 0xFF111111;
-            onPrimary = 0xFFFFFFFF;
-            bgColor = 0xFFFFFFFF;
-            cardColor = 0xFFFFFFFF;
-            lineColor = 0xFFE4E4E4;
-            textColor = 0xFF111111;
-            subColor = 0xFF777777;
-        }
+        int idx = prefs.getInt("theme", 0);
+        if (idx < 0 || idx >= Themes.ALL.length) idx = 0;
+        themeIndex = idx;
+        palette = Themes.ALL[idx];
+        primary = Themes.primary(palette);
+        onPrimary = Themes.onPrimary();
+        bgColor = Themes.bg(palette);
+        cardColor = Themes.card(palette);
+        lineColor = Themes.line(palette);
+        textColor = Themes.text();
+        subColor = Themes.sub();
+    }
     }
 
     private WebView webView;
@@ -454,7 +449,7 @@ public class MainActivity extends Activity {
     private void buildTimetableTab() {
         FrameLayout f = new FrameLayout(this);
         content.addView(f);
-        TimetableTab tt = new TimetableTab(this, f, primary, subColor, textColor, cardColor, lineColor);
+        TimetableTab tt = new TimetableTab(this, f, primary, subColor, textColor, cardColor, lineColor, palette);
         tt.load();
     }
 
@@ -594,6 +589,58 @@ public class MainActivity extends Activity {
         c3.addView(primaryButton("立即执行一次", v -> runNow()));
         c3.addView(primaryButton("停止定时", v -> disableSchedule()));
         box.addView(c3);
+
+        LinearLayout cp = card();
+        cp.addView(title("配色", 16, textColor));
+        TextView cpHint = new TextView(this);
+        cpHint.setText("六套来自人民币的配色，点一下立即换");
+        cpHint.setTextColor(subColor);
+        cpHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        cpHint.setPadding(0, dp(4), 0, dp(4));
+        cp.addView(cpHint);
+        for (int i = 0; i < Themes.ALL.length; i++) {
+            final int idx = i;
+            final Themes.Palette pl = Themes.ALL[i];
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0, dp(8), 0, dp(8));
+
+            LinearLayout sw = new LinearLayout(this);
+            sw.setOrientation(LinearLayout.HORIZONTAL);
+            for (int c : pl.colors) {
+                android.view.View v = new android.view.View(this);
+                LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(dp(16), dp(16));
+                vlp.rightMargin = dp(3);
+                v.setLayoutParams(vlp);
+                v.setBackground(round(c, 3));
+                sw.addView(v);
+            }
+            row.addView(sw);
+
+            TextView name = new TextView(this);
+            name.setText(pl.name);
+            name.setTextColor(i == themeIndex ? primary : textColor);
+            name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            name.setPadding(dp(12), 0, dp(8), 0);
+            LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            name.setLayoutParams(nlp);
+            row.addView(name);
+
+            TextView pick = new TextView(this);
+            pick.setText(i == themeIndex ? "使用中" : "使用");
+            pick.setTextColor(i == themeIndex ? primary : subColor);
+            pick.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            row.addView(pick);
+
+            row.setOnClickListener(v -> {
+                prefs.edit().putInt("theme", idx).apply();
+                applyThemeColors();
+                switchTab(3);
+            });
+            cp.addView(row);
+        }
+        box.addView(cp);
 
         LinearLayout c4 = card();
         c4.addView(title("版本", 16, textColor));
@@ -1290,6 +1337,9 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 }
+
+
+
 
 
 
