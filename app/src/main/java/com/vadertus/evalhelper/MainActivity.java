@@ -385,7 +385,7 @@ public class MainActivity extends Activity {
     private void buildTimetableTab() {
         FrameLayout f = new FrameLayout(this);
         content.addView(f);
-        TimetableTab tt = new TimetableTab(this, f, primary, subColor, textColor, cardColor, lineColor, bgColor);
+        TimetableTab tt = new TimetableTab(this, f, primary, subColor, textColor, cardColor, lineColor);
         tt.load();
     }
 
@@ -1219,6 +1219,7 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 }
+
 
 
 

@@ -295,32 +295,38 @@ public class JwEngine {
         return d != null ? d : new JSONArray();
     }
 
-    /** 第一周周一（毫秒） */
+    private static long fmCache = 0;
+
+    /** 第一周周一（毫秒）。从任意有 qsrq 的周反推，避免第 1 周没课就失效。 */
     public static long firstMondayMillis() {
-        try {
-            JSONArray rows = fetchWeek(1);
-            long min = Long.MAX_VALUE;
-            java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd");
-            for (int i = 0; i < rows.length(); i++) {
-                String q = rows.optJSONObject(i).optString("qsrq");
-                if (q.length() >= 10) {
-                    long t = f.parse(q.substring(0, 10)).getTime();
-                    if (t < min) min = t;
-                }
+        if (fmCache != 0) return fmCache;
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd");
+        for (int w = 1; w <= 20; w++) {
+            JSONArray rows;
+            try {
+                rows = fetchWeek(w);
+            } catch (Exception e) {
+                continue;
             }
-            if (min == Long.MAX_VALUE) return 0;
-            java.util.Calendar c = java.util.Calendar.getInstance();
-            c.setTimeInMillis(min);
-            int dow = c.get(java.util.Calendar.DAY_OF_WEEK); // 1=Sun
-            int back = (dow + 5) % 7; // Mon=0
-            c.add(java.util.Calendar.DAY_OF_MONTH, -back);
-            c.set(java.util.Calendar.HOUR_OF_DAY, 0);
-            c.set(java.util.Calendar.MINUTE, 0);
-            c.set(java.util.Calendar.SECOND, 0);
-            return c.getTimeInMillis();
-        } catch (Exception e) {
-            return 0;
+            long best = Long.MAX_VALUE;
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject r = rows.optJSONObject(i);
+                if (r == null) continue;
+                String q = r.optString("qsrq");
+                if (q.length() < 10) continue;
+                try {
+                    long t = f.parse(q.substring(0, 10)).getTime();
+                    int xq = r.optInt("xq", 1);
+                    t -= (xq - 1) * 86400000L;
+                    if (t < best) best = t;
+                } catch (Exception e) { }
+            }
+            if (best != Long.MAX_VALUE) {
+                fmCache = best - (w - 1) * 7L * 86400000L;
+                return fmCache;
+            }
         }
+        return 0;
     }
 
     public static int currentWeek() {
