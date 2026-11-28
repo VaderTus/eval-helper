@@ -508,10 +508,8 @@ public class MainActivity extends Activity {
         }
     }
 
-    public class Bridge {
-        @JavascriptInterface
-        public void post(String json) {
-            try {
+    private void handlePost(String json) {
+        try {
                 JSONObject o = new JSONObject(json);
                 String type = o.optString("type");
                 if ("log".equals(type)) {
@@ -544,6 +542,12 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 setStatus("bridge: " + json);
             }
+    }
+
+    public class Bridge {
+        @JavascriptInterface
+        public void post(String json) {
+            runOnUiThread(() -> handlePost(json));
         }
     }
 
