@@ -412,7 +412,7 @@ public class MainActivity extends Activity {
         schHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         schHint.setPadding(0, dp(6), 0, dp(6));
         c3.addView(schHint);
-        c3.addView(primaryButton("开启定时", v -> enableSchedule()));
+        c3.addView(primaryButton("开启定时", v -> enableSchedule()));`n        c3.addView(primaryButton("立即执行一次", v -> runNow()));
         c3.addView(primaryButton("停止定时", v -> disableSchedule()));
         box.addView(c3);
 
@@ -508,6 +508,17 @@ public class MainActivity extends Activity {
         }
         prefs.edit().putBoolean("schedule", true).apply();
         Toast.makeText(this, "已开启定时：12:30 / 18:00 / 23:00 / 次日 10:00", Toast.LENGTH_LONG).show();
+    }
+
+    private void runNow() {
+        android.content.Intent svc = new android.content.Intent(this, EvalService.class);
+        svc.setAction(EvalService.ACTION_RUN);
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            startForegroundService(svc);
+        } else {
+            startService(svc);
+        }
+        Toast.makeText(this, "已在后台执行一次，稍后看通知", Toast.LENGTH_LONG).show();
     }
 
     private void disableSchedule() {
@@ -812,6 +823,7 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 }
+
 
 
 
