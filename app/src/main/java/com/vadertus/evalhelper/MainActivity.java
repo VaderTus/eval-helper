@@ -48,7 +48,7 @@ public class MainActivity extends Activity {
     private static final String HOME_URL = BASE + "/new/welcome.page?ui=new";
     private static final String PREFS = "eval_helper";
 
-    private int primary, bgColor, cardColor, lineColor, textColor, subColor;
+    private int primary, onPrimary, bgColor, cardColor, lineColor, textColor, subColor;
 
     private void applyThemeColors() {
         boolean night = (getResources().getConfiguration().uiMode
@@ -56,6 +56,7 @@ public class MainActivity extends Activity {
                 == android.content.res.Configuration.UI_MODE_NIGHT_YES;
         if (night) {
             primary = 0xFF8CD6C0;
+            onPrimary = 0xFF00382D;
             bgColor = 0xFF0E1513;
             cardColor = 0xFF1B2421;
             lineColor = 0xFF2C3833;
@@ -63,6 +64,7 @@ public class MainActivity extends Activity {
             subColor = 0xFFA7BDB3;
         } else {
             primary = 0xFF0E7C66;
+            onPrimary = 0xFFFFFFFF;
             bgColor = 0xFFF7FBF8;
             cardColor = 0xFFFFFFFF;
             lineColor = 0xFFE3EEE9;
@@ -200,7 +202,7 @@ public class MainActivity extends Activity {
         TextView b = new TextView(this);
         b.setText(text);
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        b.setTextColor(Color.WHITE);
+        b.setTextColor(onPrimary);
         b.setGravity(Gravity.CENTER);
         b.setPadding(dp(12), dp(12), dp(12), dp(12));
         b.setBackground(round(primary, 12, 0));
@@ -403,14 +405,26 @@ public class MainActivity extends Activity {
         box.addView(c2);
 
         LinearLayout c3 = card();
-        c3.addView(title("关于", 16, textColor));
+        c3.addView(title("定时", 16, textColor));
+        TextView schHint = new TextView(this);
+        schHint.setText("每天 12:30 / 18:00 / 23:00 / 次日 10:00 自动检查并评课。需要保持通知常驻。");
+        schHint.setTextColor(subColor);
+        schHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        schHint.setPadding(0, dp(6), 0, dp(6));
+        c3.addView(schHint);
+        c3.addView(primaryButton("开启定时", v -> enableSchedule()));
+        c3.addView(primaryButton("停止定时", v -> disableSchedule()));
+        box.addView(c3);
+
+        LinearLayout c4 = card();
+        c4.addView(title("关于", 16, textColor));
         TextView about = new TextView(this);
         about.setText("评课助手 · 开源项目\nhttps://github.com/VaderTus/eval-helper");
         about.setTextColor(subColor);
         about.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         about.setPadding(0, dp(6), 0, 0);
-        c3.addView(about);
-        box.addView(c3);
+        c4.addView(about);
+        box.addView(c4);
 
         sc.addView(box);
         content.addView(sc);
@@ -477,6 +491,30 @@ public class MainActivity extends Activity {
             if (t != null && sig.equals(t.optString("sig"))) return t;
         }
         return null;
+    }
+
+    private void enableSchedule() {
+        if (android.os.Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 2001);
+        }
+        Scheduler.schedule(this);
+        android.content.Intent svc = new android.content.Intent(this, EvalService.class);
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            startForegroundService(svc);
+        } else {
+            startService(svc);
+        }
+        prefs.edit().putBoolean("schedule", true).apply();
+        Toast.makeText(this, "已开启定时：12:30 / 18:00 / 23:00 / 次日 10:00", Toast.LENGTH_LONG).show();
+    }
+
+    private void disableSchedule() {
+        Scheduler.cancel(this);
+        stopService(new android.content.Intent(this, EvalService.class));
+        prefs.edit().putBoolean("schedule", false).apply();
+        Toast.makeText(this, "已停止定时", Toast.LENGTH_SHORT).show();
     }
 
     private void runSelfCheck() {
@@ -774,5 +812,6 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 }
+
 
 
