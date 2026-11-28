@@ -418,14 +418,25 @@ public class MainActivity extends Activity {
         box.addView(c3);
 
         LinearLayout c4 = card();
-        c4.addView(title("关于", 16, textColor));
+        c4.addView(title("版本", 16, textColor));
+        TextView ver = new TextView(this);
+        ver.setText("当前版本 v" + currentVersionName() + "（" + UpdateManager.currentVersionCode(this) + "）");
+        ver.setTextColor(subColor);
+        ver.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        ver.setPadding(0, dp(6), 0, dp(6));
+        c4.addView(ver);
+        c4.addView(primaryButton("检查更新", v -> checkUpdate()));
+        box.addView(c4);
+
+        LinearLayout c5 = card();
+        c5.addView(title("关于", 16, textColor));
         TextView about = new TextView(this);
         about.setText("评课助手 · 开源项目\nhttps://github.com/VaderTus/eval-helper");
         about.setTextColor(subColor);
         about.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         about.setPadding(0, dp(6), 0, 0);
-        c4.addView(about);
-        box.addView(c4);
+        c5.addView(about);
+        box.addView(c5);
 
         sc.addView(box);
         content.addView(sc);
@@ -527,6 +538,53 @@ public class MainActivity extends Activity {
         stopService(new android.content.Intent(this, EvalService.class));
         prefs.edit().putBoolean("schedule", false).apply();
         Toast.makeText(this, "已停止定时", Toast.LENGTH_SHORT).show();
+    }
+
+    private String currentVersionName() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return "?";
+        }
+    }
+
+    private void checkUpdate() {
+        setStatus("检查更新…");
+        new Thread(() -> {
+            final UpdateManager.Info info = UpdateManager.check();
+            runOnUiThread(() -> {
+                if (info == null) {
+                    Toast.makeText(this, "检查失败：GitHub 连不上", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                int cur = UpdateManager.currentVersionCode(this);
+                if (info.code <= cur) {
+                    Toast.makeText(this, "已是最新版本 " + info.tag, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                new AlertDialog.Builder(this)
+                        .setTitle("发现新版本 " + info.tag)
+                        .setMessage("当前 " + cur + "，新版 " + info.code + "。\n下载完会弹出安装界面。")
+                        .setPositiveButton("下载更新", (d, w) -> doUpdate(info))
+                        .setNegativeButton("取消", null)
+                        .show();
+            });
+        }).start();
+    }
+
+    private void doUpdate(UpdateManager.Info info) {
+        long id = UpdateManager.download(this, info.apkUrl);
+        if (id < 0) {
+            Toast.makeText(this, "下载失败", Toast.LENGTH_LONG).show();
+            return;
+        }
+        Toast.makeText(this, "开始下载…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            boolean ok = UpdateManager.waitAndInstall(this, id, 10 * 60 * 1000L);
+            if (!ok) {
+                runOnUiThread(() -> Toast.makeText(this, "下载失败或超时", Toast.LENGTH_LONG).show());
+            }
+        }).start();
     }
 
     private void runSelfCheck() {

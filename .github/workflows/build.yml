@@ -39,7 +39,7 @@ jobs:
       - name: Collect apk
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release*.apk "dist/eval-helper-${{ github.run_number }}.apk"
+          cp app/build/outputs/apk/release/app-release*.apk "dist/eval-helper.apk"
           ls -lh dist
 
       - name: Upload artifact
@@ -55,3 +55,4 @@ jobs:
           name: v0.1.${{ github.run_number }}
           body: "自动构建 ${{ github.sha }}"
           files: dist/*.apk
+
