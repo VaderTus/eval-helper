@@ -2,14 +2,11 @@ package com.vadertus.evalhelper;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
-import android.view.GestureDetector;
 import android.view.Gravity;
-import android.view.MotionEvent;
-import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -20,28 +17,26 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * 课表页：左侧节次+时间 + 7 天网格；滑动切周带滑动动画。
+ * 课表页：左侧节次+时间 + 7 天网格；左右拖动切周（跟手、连续）。
  */
 public class TimetableTab {
 
     private static final int TOTAL_SECTIONS = 14;
     private static final String[] DAYS = {"一", "二", "三", "四", "五", "六", "日"};
+    private static final int MAX_WEEK = 20;
+    private static final int TIME_COL = 34;
 
     private final Activity act;
     private final FrameLayout host;
     private final int primary, sub, textColor, cardColor, lineColor;
-    private final Themes.Palette palette;
 
     private int week;
     private JSONArray rows = new JSONArray();
-    private ScrollView pageScroll;
-    private LinearLayout gridWrap;
-    private TextView titleView;
+    private WeekPager pager;
     private boolean loading = false;
-    private int slideDir = 0;
 
     public TimetableTab(Activity act, FrameLayout host, int primary, int sub, int textColor,
-                        int cardColor, int lineColor, Themes.Palette palette) {
+                        int cardColor, int lineColor) {
         this.act = act;
         this.host = host;
         this.primary = primary;
@@ -49,8 +44,7 @@ public class TimetableTab {
         this.textColor = textColor;
         this.cardColor = cardColor;
         this.lineColor = lineColor;
-        this.palette = palette;
-        this.week = JwEngine.currentWeek();
+        this.week = Math.max(1, Math.min(MAX_WEEK, JwEngine.currentWeek()));
     }
 
     private int dp(int v) {
@@ -71,7 +65,7 @@ public class TimetableTab {
         JSONArray cached = Cache.getArray(act, "week_" + week);
         if (cached.length() > 0) {
             rows = cached;
-            render(true);
+            render(0);
         }
 
         new Thread(() -> {
@@ -86,37 +80,49 @@ public class TimetableTab {
                     if (cached.length() == 0 || !f.toString().equals(cached.toString())) {
                         rows = f;
                         Cache.put(act, "week_" + week, f.toString());
-                        render(cached.length() == 0);
+                        render(0);
                     }
                 } else if (cached.length() == 0) {
-                    render(false);
+                    render(0);
                 }
             });
         }).start();
     }
 
-    public void render(boolean animateIn) {
+    public void render(int fromDir) {
         host.removeAllViews();
+
+        pager = new WeekPager(act);
+        pager.setEdges(week <= 1, week >= MAX_WEEK);
+        pager.setListener(new WeekPager.Listener() {
+            @Override
+            public void onSwipe(int dir) {
+                goWeek(dir);
+            }
+
+            @Override
+            public void onDrag(float dx) { }
+        });
 
         LinearLayout page = new LinearLayout(act);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(10), dp(10), dp(10), dp(10));
+        page.setPadding(dp(10), dp(10), dp(10), dp(0));
 
-        // 顶部周切换
+        // 周标题
         LinearLayout head = new LinearLayout(act);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setPadding(dp(8), dp(8), dp(8), dp(8));
-        head.setBackground(round(cardColor, 16));
+        head.setPadding(dp(6), dp(6), dp(6), dp(6));
+        head.setBackground(round(cardColor, 14));
 
         TextView prev = new TextView(act);
         prev.setText("‹");
-        prev.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
+        prev.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
         prev.setTextColor(primary);
         prev.setPadding(dp(10), 0, dp(14), 0);
         prev.setOnClickListener(v -> goWeek(-1));
 
-        titleView = new TextView(act);
+        TextView titleView = new TextView(act);
         titleView.setText("第 " + week + " 周");
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         titleView.setTextColor(textColor);
@@ -126,7 +132,7 @@ public class TimetableTab {
 
         TextView next = new TextView(act);
         next.setText("›");
-        next.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
+        next.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
         next.setTextColor(primary);
         next.setPadding(dp(14), 0, dp(10), 0);
         next.setOnClickListener(v -> goWeek(1));
@@ -136,7 +142,7 @@ public class TimetableTab {
         head.addView(next);
         page.addView(head);
 
-        // 表头：月份 + 星期 + 日期号
+        // 月份 + 星期 + 日期
         long monday = JwEngine.firstMondayMillis();
         int month = 0;
         int[] days = new int[7];
@@ -153,13 +159,13 @@ public class TimetableTab {
 
         LinearLayout dayRow = new LinearLayout(act);
         dayRow.setOrientation(LinearLayout.HORIZONTAL);
-        dayRow.setPadding(0, dp(8), 0, dp(2));
+        dayRow.setPadding(0, dp(8), 0, dp(1));
         TextView monthCell = new TextView(act);
         monthCell.setText(month > 0 ? (month + "\n月") : "");
         monthCell.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
         monthCell.setTextColor(sub);
         monthCell.setGravity(Gravity.CENTER);
-        monthCell.setLayoutParams(new LinearLayout.LayoutParams(dp(42), ViewGroup.LayoutParams.WRAP_CONTENT));
+        monthCell.setLayoutParams(new LinearLayout.LayoutParams(dp(TIME_COL), ViewGroup.LayoutParams.WRAP_CONTENT));
         dayRow.addView(monthCell);
         for (String d : DAYS) {
             TextView t = new TextView(act);
@@ -173,9 +179,9 @@ public class TimetableTab {
 
         LinearLayout dateRow = new LinearLayout(act);
         dateRow.setOrientation(LinearLayout.HORIZONTAL);
-        dateRow.setPadding(0, 0, 0, dp(2));
+        dateRow.setPadding(0, 0, 0, dp(4));
         TextView spacer2 = new TextView(act);
-        spacer2.setLayoutParams(new LinearLayout.LayoutParams(dp(42), ViewGroup.LayoutParams.WRAP_CONTENT));
+        spacer2.setLayoutParams(new LinearLayout.LayoutParams(dp(TIME_COL), ViewGroup.LayoutParams.WRAP_CONTENT));
         dateRow.addView(spacer2);
 
         int todayDom = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_MONTH);
@@ -185,8 +191,7 @@ public class TimetableTab {
             t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
             t.setGravity(Gravity.CENTER);
             if (days[i] == todayDom) {
-                t.setTextColor(Color.WHITE);
-                t.setBackground(round(primary, 20));
+                t.setTextColor(primary);
                 t.setTypeface(null, Typeface.BOLD);
             } else {
                 t.setTextColor(textColor);
@@ -195,25 +200,22 @@ public class TimetableTab {
         }
         page.addView(dateRow);
 
-        // 网格：左列节次 + 7 天
-        gridWrap = new LinearLayout(act);
+        // 网格
+        LinearLayout gridWrap = new LinearLayout(act);
         gridWrap.setOrientation(LinearLayout.HORIZONTAL);
 
-        int cellH = dp(58);
+        int cellH = dp(56);
 
         LinearLayout leftCol = new LinearLayout(act);
         leftCol.setOrientation(LinearLayout.VERTICAL);
-        leftCol.setLayoutParams(new LinearLayout.LayoutParams(dp(42), ViewGroup.LayoutParams.WRAP_CONTENT));
+        leftCol.setLayoutParams(new LinearLayout.LayoutParams(dp(TIME_COL), ViewGroup.LayoutParams.WRAP_CONTENT));
         for (int s = 1; s <= TOTAL_SECTIONS; s++) {
             TextView t = new TextView(act);
-            String tm = Periods.start(s);
-            String te = Periods.end(s);
-            t.setText(s + "\n" + tm + "\n" + te);
+            t.setText(s + "\n" + Periods.start(s) + "\n" + Periods.end(s));
             t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8);
             t.setTextColor(sub);
             t.setGravity(Gravity.CENTER);
-            t.setLayoutParams(new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, cellH));
+            t.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, cellH));
             leftCol.addView(t);
         }
         gridWrap.addView(leftCol);
@@ -228,7 +230,6 @@ public class TimetableTab {
         }
         gridWrap.addView(daysBox);
 
-        int count = 0;
         for (int i = 0; i < rows.length(); i++) {
             JSONObject r = rows.optJSONObject(i);
             if (r == null) continue;
@@ -239,23 +240,23 @@ public class TimetableTab {
             if (st < 1) st = 1;
             if (en > TOTAL_SECTIONS) en = TOTAL_SECTIONS;
             if (st > en) continue;
-            count++;
 
             FrameLayout column = (FrameLayout) daysBox.getChildAt(day - 1);
             TextView block = new TextView(act);
             String room = r.optString("jxcdmc");
-            block.setText(shortName(r) + "\n@" + (room.isEmpty() ? "不用场地" : room));
-            block.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
-            block.setTextColor(textColor);
-            block.setPadding(dp(2), dp(2), dp(2), dp(2));
+            String name = r.optString("kcmc");
+            if (name.length() > 8) name = name.substring(0, 8);
+            block.setText(name + "\n@" + (room.isEmpty() ? "不用场地" : room));
+            block.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
+            block.setPadding(dp(3), dp(3), dp(3), dp(3));
             block.setGravity(Gravity.TOP);
 
-            int blockColor = Themes.blockColor(palette, r.optString("kcmc"));
+            int base = Themes.baseOf(r.optString("kcbh") + r.optString("kcmc"));
             GradientDrawable g = new GradientDrawable();
-            g.setColor(blockColor);
+            g.setColor(Themes.blockBg(base));
             g.setCornerRadius(dp(5));
             block.setBackground(g);
-            block.setTextColor(Themes.isDark(blockColor) ? Color.WHITE : 0xFF151515);
+            block.setTextColor(Themes.blockInk(base));
 
             FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, cellH * (en - st + 1) - dp(3));
@@ -275,104 +276,93 @@ public class TimetableTab {
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         TextView foot = new TextView(act);
-        foot.setText("本周 " + count + " 节 · 左右滑动切周");
-        foot.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        foot.setText("左右拖动切周");
+        foot.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
         foot.setTextColor(sub);
-        foot.setPadding(0, dp(8), 0, 0);
+        foot.setPadding(0, dp(6), 0, dp(8));
         foot.setGravity(Gravity.CENTER);
         page.addView(foot);
 
-        host.addView(page);
+        pager.addView(page);
+        host.addView(pager);
 
-        if (animateIn && slideDir != 0) {
-            float from = slideDir > 0 ? dp(60) : -dp(60);
-            gridWrap.setTranslationX(from);
-            gridWrap.setAlpha(0.3f);
-            gridWrap.animate().translationX(0f).alpha(1f).setDuration(220)
-                    .setInterpolator(new android.view.animation.OvershootInterpolator(0.5f)).start();
+        if (fromDir != 0) {
+            pager.post(() -> {
+                float w = pager.getWidth();
+                page.setTranslationX(fromDir > 0 ? w : -w);
+                page.animate().translationX(0f).setDuration(200)
+                        .setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f))
+                        .start();
+            });
         }
-
-        final GestureDetector gd = new GestureDetector(act, new GestureDetector.SimpleOnGestureListener() {
-            @Override
-            public boolean onFling(MotionEvent e1, MotionEvent e2, float vx, float vy) {
-                if (e1 == null || e2 == null) return false;
-                float dx = e2.getX() - e1.getX();
-                float dy = e2.getY() - e1.getY();
-                if (Math.abs(dx) > Math.abs(dy) * 1.5f && Math.abs(dx) > dp(50)) {
-                    goWeek(dx < 0 ? 1 : -1);
-                    return true;
-                }
-                return false;
-            }
-        });
-        gridScroll.setOnTouchListener((v, e) -> {
-            gd.onTouchEvent(e);
-            return false;
-        });
     }
 
     private void goWeek(int dir) {
         if (loading) return;
-        if (dir > 0 && week >= 20) return;
-        if (dir < 0 && week <= 1) return;
-        slideDir = dir;
-        // 先滑出，再加载
-        float to = dir > 0 ? -dp(60) : dp(60);
-        gridWrap.animate().translationX(to).alpha(0.2f).setDuration(120).withEndAction(() -> {
-            week = Math.max(1, week + dir);
-            render(false);
-            load();
-        }).start();
-    }
-
-    private String shortName(JSONObject r) {
-        String name = r.optString("kcmc");
-        if (name.length() > 6) name = name.substring(0, 6);
-        return name;
-    }
-
-    private int parseColor(String hex) {
-        try {
-            if (hex == null || hex.isEmpty()) return 0;
-            String h = hex.trim();
-            if (!h.startsWith("#")) h = "#" + h;
-            if (h.length() == 7) return Color.parseColor(h);
-        } catch (Exception e) { }
-        return 0;
+        int nw = week + dir;
+        if (nw < 1 || nw > MAX_WEEK) {
+            render(0);
+            return;
+        }
+        week = nw;
+        render(dir);
+        load();
     }
 
     private void showDetail(JSONObject r) {
         String kcmc = r.optString("kcmc");
-        String room = r.optString("jxcdmc", "—");
-        String tea = r.optString("teaxms", "—");
-        String content = r.optString("sknrjj", "—");
-        String type = r.optString("jxhjmc", "—");
-        String time = r.optString("qssj") + " - " + r.optString("jssj");
+        String room = r.optString("jxcdmc");
+        String tea = r.optString("teaxms");
+        String content = r.optString("sknrjj");
+        String type = r.optString("jxhjmc");
         boolean exam = type.contains("考试") || r.optString("khfsmc").contains("考试");
         boolean self = type.contains("自主学习");
-
-        StringBuilder sb = new StringBuilder();
-        sb.append("教室：").append(room.isEmpty() ? "—" : room).append("\n");
-        sb.append("教师：").append(tea).append("\n");
-        sb.append("环节：").append(type);
-        if (self) sb.append("（自主学习）");
-        if (exam) sb.append("（考试）");
-        sb.append("\n");
         int st = JwEngine.startSection(r), en = JwEngine.endSection(r);
-        sb.append("节次：第 ").append(st).append("-").append(en).append(" 节\n");
-        if (!time.trim().equals("-")) sb.append("时间：").append(time).append("\n");
-        sb.append("\n授课内容：\n").append(content.isEmpty() ? "—" : content);
+        int base = Themes.baseOf(r.optString("kcbh") + kcmc);
+        int ink = Themes.blockInk(base);
 
-        new AlertDialog.Builder(act)
-                .setTitle(kcmc)
-                .setMessage(sb.toString())
-                .setPositiveButton("好", null)
-                .show();
+        LinearLayout box = new LinearLayout(act);
+        box.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(Themes.blockBg(base));
+        g.setCornerRadius(dp(20));
+        box.setBackground(g);
+        box.setPadding(dp(20), dp(18), dp(20), dp(20));
+
+        TextView t = new TextView(act);
+        t.setText(kcmc);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
+        t.setTextColor(ink);
+        t.setTypeface(null, Typeface.BOLD);
+        box.addView(t);
+
+        TextView metaX = new TextView(act);
+        metaX.setText("第 " + st + "-" + en + " 节 · " + Periods.start(st) + "-" + Periods.end(en));
+        metaX.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        metaX.setTextColor(Themes.mix(ink, Themes.blockBg(base), 0.35f));
+        metaX.setPadding(0, dp(4), 0, dp(10));
+        box.addView(metaX);
+
+        String[][] kvs = {
+                {"教室", room.isEmpty() ? "不用场地" : room},
+                {"教师", tea.isEmpty() ? "—" : tea},
+                {"环节", type + (self ? "（自主学习）" : "") + (exam ? "（考试）" : "")},
+                {"内容", content.isEmpty() ? "—" : content},
+        };
+        for (String[] kv : kvs) {
+            TextView row = new TextView(act);
+            row.setText(kv[0] + "    " + kv[1]);
+            row.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            row.setTextColor(ink);
+            row.setPadding(0, dp(5), 0, dp(5));
+            box.addView(row);
+        }
+
+        AlertDialog d = new AlertDialog.Builder(act).setView(box).create();
+        if (d.getWindow() != null) {
+            d.getWindow().setBackgroundDrawable(new ColorDrawable(0));
+        }
+        d.show();
     }
 }
-
-
-
-
-
 

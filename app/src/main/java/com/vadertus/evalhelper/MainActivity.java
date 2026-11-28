@@ -51,23 +51,15 @@ public class MainActivity extends Activity {
 
     private int primary, onPrimary, bgColor, cardColor, lineColor, textColor, subColor;
 
-    private Themes.Palette palette;
-    private int themeIndex = 0;
-
     private void applyThemeColors() {
-        int idx = prefs.getInt("theme", 0);
-        if (idx < 0 || idx >= Themes.ALL.length) idx = 0;
-        themeIndex = idx;
-        palette = Themes.ALL[idx];
-        primary = Themes.primary(palette);
+        primary = Themes.primary();
         onPrimary = Themes.onPrimary();
-        bgColor = Themes.bg(palette);
-        cardColor = Themes.card(palette);
-        lineColor = Themes.line(palette);
+        bgColor = Themes.bg();
+        cardColor = Themes.card();
+        lineColor = Themes.line();
         textColor = Themes.text();
         subColor = Themes.sub();
     }
-
     private WebView webView;
     private FrameLayout content;
     private SharedPreferences prefs;
@@ -450,7 +442,7 @@ public class MainActivity extends Activity {
     private void buildTimetableTab() {
         FrameLayout f = new FrameLayout(this);
         content.addView(f);
-        TimetableTab tt = new TimetableTab(this, f, primary, subColor, textColor, cardColor, lineColor, palette);
+        TimetableTab tt = new TimetableTab(this, f, primary, subColor, textColor, cardColor, lineColor);
         tt.load();
     }
 
@@ -591,44 +583,7 @@ public class MainActivity extends Activity {
         c3.addView(primaryButton("停止定时", v -> disableSchedule()));
         box.addView(c3);
 
-        LinearLayout cp = card();
-        final TextView cpHead = title("配色  ▸", 16, textColor);
-        cp.addView(cpHead);
-        final LinearLayout cpBody = new LinearLayout(this);
-        cpBody.setOrientation(LinearLayout.VERTICAL);
-        cpBody.setVisibility(android.view.View.GONE);
-        for (int i = 0; i < Themes.ALL.length; i++) {
-            final int idx = i;
-            final Themes.Palette pl = Themes.ALL[i];
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(34));
-            rlp.topMargin = dp(8);
-            row.setLayoutParams(rlp);
-            if (i == themeIndex) row.setBackground(round(0x55000000, 9, textColor));
-            for (int k = 0; k < pl.colors.length; k++) {
-                android.view.View v = new android.view.View(this);
-                LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-                if (k > 0) vlp.leftMargin = dp(3);
-                v.setLayoutParams(vlp);
-                v.setBackground(round(pl.colors[k], 6, 0));
-                row.addView(v);
-            }
-            row.setOnClickListener(v -> {
-                prefs.edit().putInt("theme", idx).apply();
-                applyThemeColors();
-                switchTab(3);
-            });
-            cpBody.addView(row);
-        }
-        cp.addView(cpBody);
-        cpHead.setOnClickListener(v -> {
-            boolean open = cpBody.getVisibility() == android.view.View.VISIBLE;
-            cpBody.setVisibility(open ? android.view.View.GONE : android.view.View.VISIBLE);
-            cpHead.setText(open ? "配色  ▸" : "配色  ▾");
-        });
-        box.addView(cp);
+
 
         LinearLayout c4 = card();
         c4.addView(title("版本", 16, textColor));
@@ -1325,6 +1280,7 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 }
+
 
 
 
