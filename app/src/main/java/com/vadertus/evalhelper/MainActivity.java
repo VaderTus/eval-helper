@@ -48,12 +48,28 @@ public class MainActivity extends Activity {
     private static final String HOME_URL = BASE + "/new/welcome.page?ui=new";
     private static final String PREFS = "eval_helper";
 
-    private static final int C_PRIMARY = 0xFF0E7C66;
-    private static final int C_BG = 0xFFF7FBF8;
-    private static final int C_CARD = 0xFFFFFFFF;
-    private static final int C_LINE = 0xFFE3EEE9;
-    private static final int C_TEXT = 0xFF17211D;
-    private static final int C_SUB = 0xFF6B7F77;
+    private int primary, bgColor, cardColor, lineColor, textColor, subColor;
+
+    private void applyThemeColors() {
+        boolean night = (getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        if (night) {
+            primary = 0xFF8CD6C0;
+            bgColor = 0xFF0E1513;
+            cardColor = 0xFF1B2421;
+            lineColor = 0xFF2C3833;
+            textColor = 0xFFEAF4EF;
+            subColor = 0xFFA7BDB3;
+        } else {
+            primary = 0xFF0E7C66;
+            bgColor = 0xFFF7FBF8;
+            cardColor = 0xFFFFFFFF;
+            lineColor = 0xFFE3EEE9;
+            textColor = 0xFF17211D;
+            subColor = 0xFF6B7F77;
+        }
+    }
 
     private WebView webView;
     private FrameLayout content;
@@ -76,9 +92,10 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        applyThemeColors();
 
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(C_BG);
+        root.setBackgroundColor(bgColor);
 
         webView = new WebView(this);
         WebSettings s = webView.getSettings();
@@ -111,7 +128,7 @@ public class MainActivity extends Activity {
 
         LinearLayout shell = new LinearLayout(this);
         shell.setOrientation(LinearLayout.VERTICAL);
-        shell.setBackgroundColor(C_BG);
+        shell.setBackgroundColor(bgColor);
 
         content = new FrameLayout(this);
         shell.addView(content, new LinearLayout.LayoutParams(
@@ -119,9 +136,9 @@ public class MainActivity extends Activity {
 
         LinearLayout nav = new LinearLayout(this);
         nav.setOrientation(LinearLayout.HORIZONTAL);
-        nav.setBackgroundColor(C_CARD);
+        nav.setBackgroundColor(cardColor);
         nav.setPadding(0, dp(6), 0, dp(6));
-        String[] tabs = {"评教", "模板", "设置"};
+        String[] tabs = {"📝 评教", "🗂 模板", "⚙️ 设置"};
         for (int i = 0; i < tabs.length; i++) {
             final int idx = i;
             TextView t = new TextView(this);
@@ -170,7 +187,7 @@ public class MainActivity extends Activity {
     private LinearLayout card() {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setBackground(round(C_CARD, 16, C_LINE));
+        c.setBackground(round(cardColor, 16, lineColor));
         c.setPadding(dp(16), dp(14), dp(16), dp(14));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -186,7 +203,7 @@ public class MainActivity extends Activity {
         b.setTextColor(Color.WHITE);
         b.setGravity(Gravity.CENTER);
         b.setPadding(dp(12), dp(12), dp(12), dp(12));
-        b.setBackground(round(C_PRIMARY, 12, 0));
+        b.setBackground(round(primary, 12, 0));
         b.setOnClickListener(l);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -197,9 +214,11 @@ public class MainActivity extends Activity {
 
     private void switchTab(int idx) {
         currentTab = idx;
+        if (nav != null) nav.setBackgroundColor(cardColor);
+        if (content != null) content.setBackgroundColor(bgColor);
         for (int i = 0; i < nav.getChildCount(); i++) {
             TextView t = (TextView) nav.getChildAt(i);
-            t.setTextColor(i == idx ? C_PRIMARY : C_SUB);
+            t.setTextColor(i == idx ? primary : subColor);
             t.setTypeface(null, i == idx ? Typeface.BOLD : Typeface.NORMAL);
         }
         content.removeAllViews();
@@ -221,11 +240,11 @@ public class MainActivity extends Activity {
         box.setPadding(0, dp(12), 0, dp(12));
 
         LinearLayout head = card();
-        head.addView(title("评课助手", 22, C_TEXT));
+        head.addView(title("评课助手", 22, textColor));
         statusView = new TextView(this);
         statusView.setText(loggedIn ? "已登录：" + prefs.getString("acc", "") : "未登录");
         statusView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        statusView.setTextColor(C_SUB);
+        statusView.setTextColor(subColor);
         statusView.setPadding(0, dp(6), 0, 0);
         head.addView(statusView);
         head.addView(primaryButton(loggedIn ? "退出登录" : "登录教务系统",
@@ -234,7 +253,7 @@ public class MainActivity extends Activity {
         box.addView(head);
 
         LinearLayout lc = card();
-        lc.addView(title("待评课程", 15, C_TEXT));
+        lc.addView(title("待评课程", 15, textColor));
         listBox = new LinearLayout(this);
         listBox.setOrientation(LinearLayout.VERTICAL);
         lc.addView(listBox);
@@ -254,7 +273,7 @@ public class MainActivity extends Activity {
         if (items.isEmpty()) {
             TextView t = new TextView(this);
             t.setText("点「检查待评」加载");
-            t.setTextColor(C_SUB);
+            t.setTextColor(subColor);
             listBox.addView(t);
             return;
         }
@@ -268,7 +287,7 @@ public class MainActivity extends Activity {
                 cb.setText(label + (hasTpl ? "" : "（需新建模板）"));
                 cb.setChecked(hasTpl);
             }
-            cb.setTextColor(C_TEXT);
+            cb.setTextColor(textColor);
             it.box = cb;
             listBox.addView(cb);
         }
@@ -283,10 +302,10 @@ public class MainActivity extends Activity {
         box.setPadding(0, dp(12), 0, dp(12));
 
         LinearLayout c = card();
-        c.addView(title("模板", 18, C_TEXT));
+        c.addView(title("模板", 18, textColor));
         TextView hint = new TextView(this);
         hint.setText("模板按表单结构匹配：题数、题型一致就共用一套答案。");
-        hint.setTextColor(C_SUB);
+        hint.setTextColor(subColor);
         hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         hint.setPadding(0, dp(6), 0, dp(6));
         c.addView(hint);
@@ -295,7 +314,7 @@ public class MainActivity extends Activity {
         if (arr.length() == 0) {
             TextView t = new TextView(this);
             t.setText("还没有模板。检查待评时遇到新结构会提示创建。");
-            t.setTextColor(C_SUB);
+            t.setTextColor(subColor);
             c.addView(t);
         } else {
             for (int i = 0; i < arr.length(); i++) {
@@ -310,11 +329,11 @@ public class MainActivity extends Activity {
                 LinearLayout col = new LinearLayout(this);
                 col.setOrientation(LinearLayout.VERTICAL);
                 col.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-                TextView name = title(tpl.optString("name", "模板"), 14, C_TEXT);
+                TextView name = title(tpl.optString("name", "模板"), 14, textColor);
                 TextView sub = new TextView(this);
                 sub.setText(sig);
                 sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-                sub.setTextColor(C_SUB);
+                sub.setTextColor(subColor);
                 col.addView(name);
                 col.addView(sub);
                 row.addView(col);
@@ -344,7 +363,7 @@ public class MainActivity extends Activity {
                 c.addView(row);
 
                 View line = new View(this);
-                line.setBackgroundColor(C_LINE);
+                line.setBackgroundColor(lineColor);
                 c.addView(line, new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
             }
@@ -363,20 +382,20 @@ public class MainActivity extends Activity {
         box.setPadding(0, dp(12), 0, dp(12));
 
         LinearLayout c1 = card();
-        c1.addView(title("账号", 16, C_TEXT));
+        c1.addView(title("账号", 16, textColor));
         TextView acc = new TextView(this);
         acc.setText("学号：" + prefs.getString("acc", "（未设置）"));
-        acc.setTextColor(C_SUB);
+        acc.setTextColor(subColor);
         acc.setPadding(0, dp(6), 0, dp(6));
         c1.addView(acc);
         c1.addView(primaryButton("修改账号密码", v -> showSettings()));
         box.addView(c1);
 
         LinearLayout c2 = card();
-        c2.addView(title("关于", 16, C_TEXT));
+        c2.addView(title("关于", 16, textColor));
         TextView about = new TextView(this);
         about.setText("评课助手 · 开源项目\nhttps://github.com/VaderTus/eval-helper");
-        about.setTextColor(C_SUB);
+        about.setTextColor(subColor);
         about.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         about.setPadding(0, dp(6), 0, 0);
         c2.addView(about);
@@ -717,6 +736,13 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        applyThemeColors();
+        switchTab(currentTab);
+    }
+
+    @Override
     protected void onDestroy() {
         if (webView != null) {
             webView.destroy();
@@ -725,3 +751,5 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 }
+
+
