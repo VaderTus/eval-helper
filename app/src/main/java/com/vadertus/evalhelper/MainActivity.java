@@ -155,7 +155,7 @@ public class MainActivity extends Activity {
             navIcons.add(iv);
             navLabels.add(t);
 
-            item.setOnClickListener(v -> switchTab(idx));
+            item.setOnClickListener(v -> { if (idx != currentTab) switchTab(idx); });
             nav.addView(item, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
         shell.addView(nav, new LinearLayout.LayoutParams(
@@ -214,7 +214,7 @@ public class MainActivity extends Activity {
         b.setTextColor(primary);
         b.setGravity(Gravity.CENTER);
         b.setPadding(dp(12), dp(12), dp(12), dp(12));
-        b.setBackground(round(0x00000000, 12, lineColor));
+        b.setBackground(round(Themes.mix(cardColor, primary, 0.12f), 12, 0));
         b.setOnClickListener(l);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -726,10 +726,7 @@ public class MainActivity extends Activity {
         c2.addView(primaryButton("后台引擎自检", v -> runSelfCheck()));
         box.addView(c2);
 
-        LinearLayout c3 = card();
-        c3.addView(title("诊断", 16, textColor));
-        c3.addView(primaryButton("后台引擎自检", v -> runSelfCheck()));
-        box.addView(c3);
+
 
 
 
@@ -1428,6 +1425,7 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 }
+
 
 
 

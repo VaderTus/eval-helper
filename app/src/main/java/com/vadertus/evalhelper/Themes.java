@@ -44,17 +44,18 @@ public class Themes {
 
     /** 块的底色：同色，20% 透明 */
     public static int blockBg(int base) {
-        return mix(0xFFFFFFFF, base, 0.16f);
+        return mix(0xFFFFFFFF, base, 0.62f);
     }
 
     /** 块的字色：同色提亮，保证深底上看得清 */
     public static int blockInk(int base) {
-        return mix(base, 0xFF000000, 0.38f);
+        return mix(base, 0xFF000000, 0.58f);
     }
 
     /** 详情弹窗底色：深底 + 一点课程色 */
     public static int dialogBg(int base) {
-        return mix(0xFFFFFFFF, base, 0.12f);
+        return mix(0xFFFFFFFF, base, 0.18f);
     }
 }
+
 

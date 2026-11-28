@@ -255,7 +255,7 @@ public class TimetableTab {
     }
 
     private View buildGrid(int w) {
-        int cellH = dp(56);
+        int cellH = dp(64);
         JSONArray rows = Cache.getArray(act, "week_" + w);
 
         LinearLayout row = new LinearLayout(act);
@@ -302,7 +302,7 @@ public class TimetableTab {
             String name = r.optString("kcmc");
             if (name.length() > 8) name = name.substring(0, 8);
             block.setText(name + "\n@" + (room.isEmpty() ? "不用场地" : room));
-            block.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+            block.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
             block.setPadding(dp(3), dp(3), dp(3), dp(3));
             block.setGravity(Gravity.TOP);
 
@@ -391,3 +391,4 @@ public class TimetableTab {
         d.show();
     }
 }
+

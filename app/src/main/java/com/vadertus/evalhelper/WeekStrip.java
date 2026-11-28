@@ -2,15 +2,17 @@ package com.vadertus.evalhelper;
 
 import android.content.Context;
 import android.view.MotionEvent;
+import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 
 /**
  * 三张表拼成的一条“长纸”：左（上周）中（本周）右（下周）。
- * 拖动时相邻表是连着的，松手吸附到中间，再重建两侧。
+ * 三块面板一次建好，翻页只换内容、不重建容器，避免滚动位置被打乱。
  */
 public class WeekStrip extends HorizontalScrollView {
 
@@ -31,19 +33,20 @@ public class WeekStrip extends HorizontalScrollView {
     private OnOffset offsetListener;
 
     private final LinearLayout container;
+    private final FrameLayout[] panels = new FrameLayout[3];
     private final int slop;
+
     private int week = 1, minWeek = 1, maxWeek = 20;
-    private float downX, downY;
+    private float downX, downY, lastVx = 0;
     private boolean horizontal = false;
-    private boolean rebuilding = false;
-    private int lastWidth = 0;
+    private boolean built = false;
+    private VelocityTracker vt;
 
     public WeekStrip(Context c) {
         super(c);
         slop = ViewConfiguration.get(c).getScaledTouchSlop();
         setHorizontalScrollBarEnabled(false);
         setOverScrollMode(OVER_SCROLL_NEVER);
-        setFillViewport(false);
         container = new LinearLayout(c);
         container.setOrientation(LinearLayout.HORIZONTAL);
         addView(container, new ViewGroup.LayoutParams(
@@ -70,37 +73,44 @@ public class WeekStrip extends HorizontalScrollView {
         week = Math.max(min, Math.min(max, w));
         minWeek = min;
         maxWeek = max;
-        rebuild();
+        if (built) {
+            refill();
+            scrollTo(getWidth(), 0);
+        }
     }
 
     @Override
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
         super.onLayout(changed, l, t, r, b);
         int w = getWidth();
-        if (w > 0 && w != lastWidth) {
-            lastWidth = w;
-            rebuild();
+        if (!built && w > 0) {
+            buildPanels(w);
         }
     }
 
-    private void rebuild() {
-        int w = getWidth();
-        if (w <= 0 || builder == null) return;
-        rebuilding = true;
+    private void buildPanels(int w) {
         container.removeAllViews();
-        for (int i = -1; i <= 1; i++) {
-            View page = builder.build(week + i);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT);
-            page.setLayoutParams(lp);
-            container.addView(page);
+        for (int i = 0; i < 3; i++) {
+            FrameLayout f = new FrameLayout(getContext());
+            f.setLayoutParams(new LinearLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT));
+            panels[i] = f;
+            container.addView(f);
         }
-        scrollTo(w, 0);
-        requestLayout();
-        post(() -> {
-            scrollTo(getWidth(), 0);
-            rebuilding = false;
-        });
-        if (offsetListener != null) offsetListener.onOffset(0);
+        built = true;
+        refill();
+        post(() -> scrollTo(getWidth(), 0));
+    }
+
+    private void refill() {
+        if (builder == null || panels[0] == null) return;
+        for (int i = 0; i < 3; i++) {
+            int wk = week + i - 1;
+            panels[i].removeAllViews();
+            View v = builder.build(wk);
+            v.setLayoutParams(new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            panels[i].addView(v);
+        }
     }
 
     @Override
@@ -116,8 +126,13 @@ public class WeekStrip extends HorizontalScrollView {
                 downX = ev.getX();
                 downY = ev.getY();
                 horizontal = false;
+                lastVx = 0;
+                if (vt == null) vt = VelocityTracker.obtain();
+                vt.clear();
+                vt.addMovement(ev);
                 break;
             case MotionEvent.ACTION_MOVE: {
+                if (vt != null) vt.addMovement(ev);
                 float dx = Math.abs(ev.getX() - downX);
                 float dy = Math.abs(ev.getY() - downY);
                 if (!horizontal && dx > slop && dx > dy * 1.5f) {
@@ -134,30 +149,42 @@ public class WeekStrip extends HorizontalScrollView {
 
     @Override
     public boolean onTouchEvent(MotionEvent ev) {
+        if (vt == null) vt = VelocityTracker.obtain();
+        vt.addMovement(ev);
         int action = ev.getActionMasked();
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-            postDelayed(this::snap, 60);
+            vt.computeCurrentVelocity(1000);
+            lastVx = vt.getXVelocity();
+            vt.recycle();
+            vt = null;
+            postDelayed(this::snap, 40);
         }
         return super.onTouchEvent(ev);
     }
 
+    /** 禁用惯性：翻页完全由 snap 决定，避免滚动动画与重建打架 */
+    @Override
+    public void fling(int velocityX) {
+    }
+
     private void snap() {
-        if (rebuilding) return;
         int w = getWidth();
         if (w <= 0) return;
-        int page = Math.round((float) getScrollX() / w);
-        if (page == 1) {
+        int dx = getScrollX() - w;
+        boolean commit = Math.abs(dx) > w * 0.22f || Math.abs(lastVx) > 700;
+        if (!commit || dx == 0) {
             smoothScrollTo(w, 0);
             return;
         }
-        int target = week + (page == 2 ? 1 : -1);
+        int dir = dx > 0 ? 1 : -1;
+        int target = week + dir;
         if (target < minWeek || target > maxWeek) {
             smoothScrollTo(w, 0);
             return;
         }
         week = target;
-        rebuild();
+        refill();
+        scrollTo(w, 0);
         if (listener != null) listener.onWeek(week);
     }
 }
-
