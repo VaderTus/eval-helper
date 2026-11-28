@@ -341,10 +341,18 @@ public class MainActivity extends Activity {
                 row.addView(col);
 
                 TextView del = new TextView(this);
-                del.setText("删除");
-                del.setTextColor(0xFFB3261E);
+                del.setText("编辑");
+                del.setTextColor(primary);
                 del.setPadding(dp(12), dp(6), dp(4), dp(6));
-                del.setOnClickListener(v -> {
+                final int ti = i;
+                del.setOnClickListener(v -> editTemplateDialog(ti));
+                row.addView(del);
+
+                TextView del2 = new TextView(this);
+                del2.setText("删除");
+                del2.setTextColor(0xFFB3261E);
+                del2.setPadding(dp(12), dp(6), dp(4), dp(6));
+                del2.setOnClickListener(v -> {
                     new AlertDialog.Builder(this)
                             .setTitle("删除模板")
                             .setMessage("确定删除这个模板吗？")
@@ -361,7 +369,7 @@ public class MainActivity extends Activity {
                             .setNegativeButton("取消", null)
                             .show();
                 });
-                row.addView(del);
+                row.addView(del2);
                 c.addView(row);
 
                 View line = new View(this);
@@ -599,6 +607,127 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    private void editTemplateDialog(int index) {
+        final JSONArray all = loadTemplates();
+        final JSONObject tpl = all.optJSONObject(index);
+        if (tpl == null) return;
+        final JSONArray answers = tpl.optJSONArray("answers");
+        final JSONArray meta = tpl.optJSONArray("meta");
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(12), dp(20), dp(8));
+
+        EditText nameEdit = new EditText(this);
+        nameEdit.setText(tpl.optString("name", "模板"));
+        box.addView(nameEdit);
+
+        final List<View> controls = new ArrayList<>();
+
+        for (int i = 0; answers != null && i < answers.length(); i++) {
+            JSONObject a = answers.optJSONObject(i);
+            String type = a != null ? a.optString("type") : "star";
+            String qtext = "";
+            JSONArray opts = null;
+            if (meta != null && i < meta.length()) {
+                JSONObject m = meta.optJSONObject(i);
+                if (m != null) {
+                    qtext = m.optString("text");
+                    opts = m.optJSONArray("opts");
+                }
+            }
+            TextView label = new TextView(this);
+            label.setText("第 " + (i + 1) + " 题" + (qtext.isEmpty() ? "" : "：" + qtext));
+            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            label.setPadding(0, dp(10), 0, 0);
+            box.addView(label);
+
+            if ("star".equals(type)) {
+                Spinner sp = new Spinner(this);
+                sp.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
+                        new String[]{"1 星", "2 星", "3 星", "4 星", "5 星"}));
+                int sc = a != null ? a.optInt("score", 5) : 5;
+                sp.setSelection(Math.max(0, Math.min(4, sc - 1)));
+                controls.add(sp);
+                box.addView(sp);
+            } else if ("radio".equals(type)) {
+                String want = a != null ? a.optString("match") : "";
+                if (opts != null && opts.length() > 0) {
+                    String[] arr = new String[opts.length()];
+                    int sel = 0;
+                    for (int k = 0; k < opts.length(); k++) {
+                        arr[k] = opts.optString(k);
+                        if (arr[k].equals(want)) sel = k;
+                    }
+                    Spinner sp = new Spinner(this);
+                    sp.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, arr));
+                    sp.setSelection(sel);
+                    controls.add(sp);
+                    box.addView(sp);
+                } else {
+                    EditText et = new EditText(this);
+                    et.setText(want);
+                    controls.add(et);
+                    box.addView(et);
+                }
+            } else {
+                EditText et = new EditText(this);
+                et.setText(a != null ? a.optString("text", "无") : "无");
+                controls.add(et);
+                box.addView(et);
+            }
+        }
+
+        ScrollView sc = new ScrollView(this);
+        sc.addView(box);
+
+        new AlertDialog.Builder(this)
+                .setTitle("编辑模板")
+                .setView(sc)
+                .setPositiveButton("保存", (d, w) -> {
+                    try {
+                        JSONArray newAnswers = new JSONArray();
+                        for (int i = 0; answers != null && i < answers.length(); i++) {
+                            JSONObject old = answers.optJSONObject(i);
+                            String type = old != null ? old.optString("type") : "star";
+                            JSONObject a = new JSONObject();
+                            a.put("type", type);
+                            View ctl = controls.get(i);
+                            if ("star".equals(type) && ctl instanceof Spinner) {
+                                a.put("score", ((Spinner) ctl).getSelectedItemPosition() + 1);
+                            } else if ("radio".equals(type)) {
+                                if (ctl instanceof Spinner) {
+                                    int sel = ((Spinner) ctl).getSelectedItemPosition();
+                                    JSONArray opts = null;
+                                    if (meta != null && i < meta.length()) {
+                                        JSONObject m = meta.optJSONObject(i);
+                                        if (m != null) opts = m.optJSONArray("opts");
+                                    }
+                                    a.put("index", sel);
+                                    a.put("match", opts != null ? opts.optString(sel) : "");
+                                } else if (ctl instanceof EditText) {
+                                    a.put("match", ((EditText) ctl).getText().toString());
+                                }
+                            } else {
+                                a.put("text", ctl instanceof EditText
+                                        ? ((EditText) ctl).getText().toString() : "无");
+                            }
+                            newAnswers.put(a);
+                        }
+                        tpl.put("name", nameEdit.getText().toString());
+                        tpl.put("answers", newAnswers);
+                        all.put(index, tpl);
+                        saveTemplates(all);
+                        Toast.makeText(this, "模板已更新", Toast.LENGTH_SHORT).show();
+                        switchTab(1);
+                    } catch (Exception e) {
+                        Toast.makeText(this, "保存失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
     private void createTemplateDialog(String sig, JSONArray meta) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -667,6 +796,7 @@ public class MainActivity extends Activity {
                             answers.put(a);
                         }
                         tpl.put("answers", answers);
+                        if (meta != null) tpl.put("meta", meta);
                         JSONArray arr = loadTemplates();
                         arr.put(tpl);
                         saveTemplates(arr);
@@ -882,6 +1012,7 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 }
+
 
 
 
