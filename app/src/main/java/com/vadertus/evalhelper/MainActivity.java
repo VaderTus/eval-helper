@@ -155,8 +155,10 @@ public class MainActivity extends Activity {
             t.setText(tabs[i]);
             t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
             t.setTextColor(i == 0 ? primary : subColor);
+            t.setGravity(Gravity.CENTER);
             t.setPadding(0, dp(3), 0, 0);
-            item.addView(t);
+            item.addView(t, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
             navIcons.add(iv);
             navLabels.add(t);
@@ -590,55 +592,42 @@ public class MainActivity extends Activity {
         box.addView(c3);
 
         LinearLayout cp = card();
-        cp.addView(title("配色", 16, textColor));
-        TextView cpHint = new TextView(this);
-        cpHint.setText("六套来自人民币的配色，点一下立即换");
-        cpHint.setTextColor(subColor);
-        cpHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        cpHint.setPadding(0, dp(4), 0, dp(4));
-        cp.addView(cpHint);
+        final TextView cpHead = title("配色  ▸", 16, textColor);
+        cp.addView(cpHead);
+        final LinearLayout cpBody = new LinearLayout(this);
+        cpBody.setOrientation(LinearLayout.VERTICAL);
+        cpBody.setVisibility(android.view.View.GONE);
         for (int i = 0; i < Themes.ALL.length; i++) {
             final int idx = i;
             final Themes.Palette pl = Themes.ALL[i];
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(0, dp(8), 0, dp(8));
-
-            LinearLayout sw = new LinearLayout(this);
-            sw.setOrientation(LinearLayout.HORIZONTAL);
-            for (int c : pl.colors) {
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(34));
+            rlp.topMargin = dp(8);
+            row.setLayoutParams(rlp);
+            if (i == themeIndex) row.setBackground(round(0x55000000, 9, textColor));
+            for (int k = 0; k < pl.colors.length; k++) {
                 android.view.View v = new android.view.View(this);
-                LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(dp(16), dp(16));
-                vlp.rightMargin = dp(3);
+                LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+                if (k > 0) vlp.leftMargin = dp(3);
                 v.setLayoutParams(vlp);
-                v.setBackground(round(c, 3, 0));
-                sw.addView(v);
+                v.setBackground(round(pl.colors[k], 6, 0));
+                row.addView(v);
             }
-            row.addView(sw);
-
-            TextView name = new TextView(this);
-            name.setText(pl.name);
-            name.setTextColor(i == themeIndex ? primary : textColor);
-            name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-            name.setPadding(dp(12), 0, dp(8), 0);
-            LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            name.setLayoutParams(nlp);
-            row.addView(name);
-
-            TextView pick = new TextView(this);
-            pick.setText(i == themeIndex ? "使用中" : "使用");
-            pick.setTextColor(i == themeIndex ? primary : subColor);
-            pick.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            row.addView(pick);
-
             row.setOnClickListener(v -> {
                 prefs.edit().putInt("theme", idx).apply();
                 applyThemeColors();
                 switchTab(3);
             });
-            cp.addView(row);
+            cpBody.addView(row);
         }
+        cp.addView(cpBody);
+        cpHead.setOnClickListener(v -> {
+            boolean open = cpBody.getVisibility() == android.view.View.VISIBLE;
+            cpBody.setVisibility(open ? android.view.View.GONE : android.view.View.VISIBLE);
+            cpHead.setText(open ? "配色  ▸" : "配色  ▾");
+        });
         box.addView(cp);
 
         LinearLayout c4 = card();
@@ -1336,6 +1325,8 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 }
+
+
 
 
 

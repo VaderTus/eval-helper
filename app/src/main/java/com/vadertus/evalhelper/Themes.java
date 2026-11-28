@@ -42,17 +42,17 @@ public class Themes {
         return 0xFF000000 | (r << 16) | (g << 8) | bl;
     }
 
-    public static int bg(Palette p) { return mix(p.accent, 0xFF000000, 0.90f); }
+    public static int bg(Palette p) { return mix(p.accent, 0xFF0A0A0A, 0.60f); }
 
-    public static int card(Palette p) { return mix(p.accent, 0xFF000000, 0.82f); }
+    public static int card(Palette p) { return mix(p.accent, 0xFF0A0A0A, 0.48f); }
 
-    public static int line(Palette p) { return mix(p.accent, 0xFF000000, 0.60f); }
+    public static int line(Palette p) { return mix(p.accent, 0xFFFFFFFF, 0.12f); }
 
     public static int primary(Palette p) { return mix(p.accent, 0xFFFFFFFF, 0.28f); }
 
-    public static int text() { return 0xFFF3F1EE; }
+    public static int text() { return 0xFFFBF8F4; }
 
-    public static int sub() { return 0xFF9E9892; }
+    public static int sub() { return 0xFFE2DAD2; }
 
     public static int onPrimary() { return 0xFF070707; }
 
@@ -70,3 +70,4 @@ public class Themes {
         return (0.299 * r + 0.587 * g + 0.114 * b) < 150;
     }
 }
+
