@@ -140,7 +140,7 @@ public class MainActivity extends Activity {
         nav.setOrientation(LinearLayout.HORIZONTAL);
         nav.setBackgroundColor(cardColor);
         nav.setPadding(0, dp(6), 0, dp(6));
-        String[] tabs = {"📝 评教", "🗂 模板", "⚙️ 设置"};
+        String[] tabs = {"📝 评教", "📅 课表", "🎓 考试", "🗂 模板", "⚙️ 设置"};
         for (int i = 0; i < tabs.length; i++) {
             final int idx = i;
             TextView t = new TextView(this);
@@ -225,7 +225,9 @@ public class MainActivity extends Activity {
         }
         content.removeAllViews();
         if (idx == 0) buildEvalTab();
-        else if (idx == 1) buildTemplateTab();
+        else if (idx == 1) buildTimetableTab();
+        else if (idx == 2) buildExamTab();
+        else if (idx == 3) buildTemplateTab();
         else buildSettingsTab();
     }
 
@@ -297,6 +299,19 @@ public class MainActivity extends Activity {
 
     // ---------------- 模板 ----------------
 
+    private void buildTimetableTab() {
+        FrameLayout f = new FrameLayout(this);
+        content.addView(f);
+        TimetableTab tt = new TimetableTab(this, f, primary, subColor, textColor, cardColor, lineColor, bgColor);
+        tt.load();
+    }
+
+    private void buildExamTab() {
+        FrameLayout f = new FrameLayout(this);
+        content.addView(f);
+        ExamTab.build(this, f, primary, subColor, textColor, cardColor, lineColor);
+    }
+
     private void buildTemplateTab() {
         ScrollView sc = new ScrollView(this);
         LinearLayout box = new LinearLayout(this);
@@ -365,7 +380,7 @@ public class MainActivity extends Activity {
                                     if (o != null && !sig.equals(o.optString("sig"))) kept.put(o);
                                 }
                                 saveTemplates(kept);
-                                switchTab(1);
+                                switchTab(3);
                             })
                             .setNegativeButton("取消", null)
                             .show();
@@ -710,7 +725,7 @@ public class MainActivity extends Activity {
             all.put(tpl);
             saveTemplates(all);
             Toast.makeText(this, "模板已创建", Toast.LENGTH_SHORT).show();
-            switchTab(1);
+            switchTab(3);
         } catch (Exception e) {
             Toast.makeText(this, "保存失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
@@ -828,7 +843,7 @@ public class MainActivity extends Activity {
                         all.put(index, tpl);
                         saveTemplates(all);
                         Toast.makeText(this, "模板已更新", Toast.LENGTH_SHORT).show();
-                        switchTab(1);
+                        switchTab(3);
                     } catch (Exception e) {
                         Toast.makeText(this, "保存失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
                     }
@@ -1121,6 +1136,7 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 }
+
 
 
 

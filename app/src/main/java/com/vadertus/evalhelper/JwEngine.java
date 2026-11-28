@@ -278,4 +278,100 @@ public class JwEngine {
         }
         return sb.toString();
     }
+
+    // ---------------- 课表 / 考试 ----------------
+
+    public static JSONArray fetchWeek(int week) throws Exception {
+        String body = "xnxqdm=" + semesterCode() + "&zc=" + week;
+        JSONObject j = new JSONObject(request("/new/student/xsgrkb/getCalendarWeekDatas", body));
+        JSONArray d = j.optJSONArray("data");
+        return d != null ? d : new JSONArray();
+    }
+
+    public static JSONArray fetchTerm() throws Exception {
+        String body = "xnxqdm=" + semesterCode() + "&zc=";
+        JSONObject j = new JSONObject(request("/new/student/xsgrkb/getCalendarWeekDatas", body));
+        JSONArray d = j.optJSONArray("data");
+        return d != null ? d : new JSONArray();
+    }
+
+    /** 第一周周一（毫秒） */
+    public static long firstMondayMillis() {
+        try {
+            JSONArray rows = fetchWeek(1);
+            long min = Long.MAX_VALUE;
+            java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd");
+            for (int i = 0; i < rows.length(); i++) {
+                String q = rows.optJSONObject(i).optString("qsrq");
+                if (q.length() >= 10) {
+                    long t = f.parse(q.substring(0, 10)).getTime();
+                    if (t < min) min = t;
+                }
+            }
+            if (min == Long.MAX_VALUE) return 0;
+            java.util.Calendar c = java.util.Calendar.getInstance();
+            c.setTimeInMillis(min);
+            int dow = c.get(java.util.Calendar.DAY_OF_WEEK); // 1=Sun
+            int back = (dow + 5) % 7; // Mon=0
+            c.add(java.util.Calendar.DAY_OF_MONTH, -back);
+            c.set(java.util.Calendar.HOUR_OF_DAY, 0);
+            c.set(java.util.Calendar.MINUTE, 0);
+            c.set(java.util.Calendar.SECOND, 0);
+            return c.getTimeInMillis();
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    public static int currentWeek() {
+        long fm = firstMondayMillis();
+        if (fm == 0) return 1;
+        long now = System.currentTimeMillis();
+        long days = (now - fm) / (24L * 3600 * 1000);
+        int w = (int) (days / 7) + 1;
+        if (w < 1) w = 1;
+        if (w > 30) w = 30;
+        return w;
+    }
+
+    /** 课程名 -> 网考号 */
+    public static JSONObject examNumbers() {
+        JSONObject map = new JSONObject();
+        try {
+            String body = "xnxqdm=" + semesterCode() + "&page=1&rows=200";
+            JSONObject j = new JSONObject(request("/new/student/xskcrw/skrwDatas", body));
+            JSONArray rows = j.optJSONArray("rows");
+            for (int i = 0; rows != null && i < rows.length(); i++) {
+                JSONObject r = rows.getJSONObject(i);
+                String kc = r.optString("kcmc");
+                String no = r.optString("xkh");
+                if (no.isEmpty()) no = r.optString("xid");
+                if (!kc.isEmpty() && !no.isEmpty()) map.put(kc, no);
+            }
+        } catch (Exception e) {
+            // 拿不到就不显示
+        }
+        return map;
+    }
+
+    public static int startSection(JSONObject r) {
+        try {
+            String ps = r.optString("ps");
+            if (!ps.isEmpty()) return Integer.parseInt(ps.trim());
+            String jc = r.optString("jcdm");
+            if (jc.length() >= 2) return Integer.parseInt(jc.substring(0, 2));
+        } catch (Exception e) { }
+        return 1;
+    }
+
+    public static int endSection(JSONObject r) {
+        try {
+            String pe = r.optString("pe");
+            if (!pe.isEmpty()) return Integer.parseInt(pe.trim());
+            String jc = r.optString("jcdm");
+            if (jc.length() >= 2) return Integer.parseInt(jc.substring(jc.length() - 2));
+        } catch (Exception e) { }
+        return startSection(r);
+    }
 }
+
