@@ -51,7 +51,7 @@ public class EvalService extends Service {
 
     private void runEvaluation() {
         try {
-            String summary = JwEngine.runPending(this);
+            String summary = BatchRunner.runPending(this);
             postNotification("定时评课完成", summary, true);
         } catch (Exception e) {
             postNotification("定时评课失败", String.valueOf(e.getMessage()), true);
@@ -109,5 +109,6 @@ public class EvalService extends Service {
         super.onDestroy();
     }
 }
+
 
 
