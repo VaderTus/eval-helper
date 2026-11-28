@@ -11,19 +11,19 @@ public class Themes {
             0xFF528D67, 0xFFABD4BA, 0xFFC2EDD9, 0xFF51C1C0, 0xFFCFF2F5, 0xFF417A64
     };
 
-    public static int bg() { return 0xFF203727; }
+    public static int bg() { return 0xFFEFF5EC; }
 
-    public static int card() { return 0xFF2A4433; }
+    public static int card() { return 0xFFFFFFFF; }
 
-    public static int line() { return 0xFF3C5A48; }
+    public static int line() { return 0xFFDCE7DA; }
 
-    public static int text() { return 0xFFF2F7F2; }
+    public static int text() { return 0xFF1B2A21; }
 
-    public static int sub() { return 0xFFB9CFC0; }
+    public static int sub() { return 0xFF6E8578; }
 
-    public static int primary() { return 0xFF8FE3C4; }
+    public static int primary() { return 0xFF2E6B4C; }
 
-    public static int onPrimary() { return 0xFF0B1510; }
+    public static int onPrimary() { return 0xFFFFFFFF; }
 
     public static int mix(int a, int b, float t) {
         int ar = (a >> 16) & 0xFF, ag = (a >> 8) & 0xFF, ab = a & 0xFF;
@@ -44,16 +44,17 @@ public class Themes {
 
     /** 块的底色：同色，20% 透明 */
     public static int blockBg(int base) {
-        return (base & 0x00FFFFFF) | 0x33000000;
+        return mix(0xFFFFFFFF, base, 0.16f);
     }
 
     /** 块的字色：同色提亮，保证深底上看得清 */
     public static int blockInk(int base) {
-        return mix(base, 0xFFFFFFFF, 0.32f);
+        return mix(base, 0xFF000000, 0.38f);
     }
 
     /** 详情弹窗底色：深底 + 一点课程色 */
     public static int dialogBg(int base) {
-        return mix(bg(), base, 0.30f);
+        return mix(0xFFFFFFFF, base, 0.12f);
     }
 }
+

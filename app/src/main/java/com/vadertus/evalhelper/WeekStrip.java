@@ -95,7 +95,11 @@ public class WeekStrip extends HorizontalScrollView {
             container.addView(page);
         }
         scrollTo(w, 0);
-        rebuilding = false;
+        requestLayout();
+        post(() -> {
+            scrollTo(getWidth(), 0);
+            rebuilding = false;
+        });
         if (offsetListener != null) offsetListener.onOffset(0);
     }
 
@@ -156,3 +160,4 @@ public class WeekStrip extends HorizontalScrollView {
         if (listener != null) listener.onWeek(week);
     }
 }
+
