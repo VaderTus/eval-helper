@@ -277,6 +277,83 @@ public class MainActivity extends Activity {
         renderList();
     }
 
+    private void renderList() {
+        if (listBox == null) return;
+        listBox.removeAllViews();
+        if (items.isEmpty()) {
+            TextView t = new TextView(this);
+            t.setText("点「检查待评」加载");
+            t.setTextColor(subColor);
+            listBox.addView(t);
+            return;
+        }
+
+        List<TaskItem> pending = new ArrayList<>(), notyet = new ArrayList<>(), done = new ArrayList<>();
+        for (TaskItem it : items) {
+            if ("pending".equals(it.status)) pending.add(it);
+            else if ("done".equals(it.status)) done.add(it);
+            else notyet.add(it);
+        }
+
+        TextView ph = new TextView(this);
+        ph.setText("待评 " + pending.size());
+        ph.setTextColor(textColor);
+        ph.setTypeface(Typeface.DEFAULT_BOLD);
+        ph.setPadding(0, dp(6), 0, dp(2));
+        listBox.addView(ph);
+        for (TaskItem it : pending) listBox.addView(rowOf(it));
+
+        if (!notyet.isEmpty()) listBox.addView(groupToggle("未结课 " + notyet.size(), notyet));
+        if (!done.isEmpty()) listBox.addView(groupToggle("已评 " + done.size(), done));
+    }
+
+    private LinearLayout groupToggle(String label, List<TaskItem> list) {
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        TextView head = new TextView(this);
+        head.setText("▸ " + label);
+        head.setTextColor(subColor);
+        head.setPadding(0, dp(10), 0, dp(2));
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setVisibility(android.view.View.GONE);
+        for (TaskItem it : list) box.addView(rowOf(it));
+        head.setOnClickListener(v -> {
+            boolean open = box.getVisibility() == android.view.View.VISIBLE;
+            box.setVisibility(open ? android.view.View.GONE : android.view.View.VISIBLE);
+            head.setText((open ? "▸ " : "▾ ") + label);
+        });
+        wrap.addView(head);
+        wrap.addView(box);
+        return wrap;
+    }
+
+    private LinearLayout rowOf(TaskItem it) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(0, dp(4), 0, dp(4));
+        TextView name = new TextView(this);
+        name.setText(it.kcmc);
+        name.setTextColor(textColor);
+        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        row.addView(name);
+        TextView sub = new TextView(this);
+        sub.setText(it.jksj);
+        sub.setTextColor(subColor);
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        row.addView(sub);
+        if ("pending".equals(it.status)) {
+            CheckBox cb = new CheckBox(this);
+            cb.setText("评这门");
+            boolean hasTpl = it.sig == null || it.sig.isEmpty() || findTemplate(it.sig) != null;
+            cb.setChecked(hasTpl);
+            cb.setTextColor(textColor);
+            it.box = cb;
+            row.addView(cb);
+        }
+        return row;
+    }
+
     private LinearLayout buildTemplateCard() {
         LinearLayout c = card();
         c.addView(title("模板", 16, textColor));
