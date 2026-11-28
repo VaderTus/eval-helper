@@ -7,8 +7,8 @@ import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.util.TypedValue;
-import android.view.Gravity;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
@@ -17,17 +17,21 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
 public class MainActivity extends Activity {
 
@@ -40,11 +44,20 @@ public class MainActivity extends Activity {
     private TextView statusView;
     private TextView logView;
     private Button loginButton;
+    private Button submitButton;
+    private LinearLayout listBox;
     private SharedPreferences prefs;
 
     private boolean loginRequested = false;
     private boolean injected = false;
     private boolean loggedIn = false;
+
+    private final List<TaskItem> items = new ArrayList<>();
+
+    static class TaskItem {
+        String kcmc, kcbh, kcrwdm, wjdm, xnxqdm, jksj, status;
+        CheckBox box;
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -70,11 +83,9 @@ public class MainActivity extends Activity {
                 if (loginRequested && !injected && url.contains("zhjw.smu.edu.cn") && !url.contains("welcome.page")) {
                     injected = true;
                     injectLoginScript();
-                } else if (loginRequested && url.contains("welcome.page")) {
+                } else if (url.contains("welcome.page")) {
                     loginRequested = false;
                     injected = false;
-                    setLoggedIn(true);
-                } else if (!loginRequested && url.contains("welcome.page")) {
                     setLoggedIn(true);
                 } else if (!loginRequested && url.endsWith("zhjw.smu.edu.cn/")) {
                     setLoggedIn(false);
@@ -106,21 +117,27 @@ public class MainActivity extends Activity {
         box.addView(statusView);
 
         loginButton = button("登录教务系统", v -> {
-            if (loggedIn) {
-                doLogout();
-            } else {
-                startLogin();
-            }
+            if (loggedIn) doLogout();
+            else startLogin();
         });
         box.addView(loginButton);
 
         box.addView(button("设置账号", v -> showSettings()));
         box.addView(button("检查待评", v -> checkTasks()));
 
+        submitButton = button("一键评完所选", v -> confirmSubmit());
+        submitButton.setEnabled(false);
+        box.addView(submitButton);
+
+        listBox = new LinearLayout(this);
+        listBox.setOrientation(LinearLayout.VERTICAL);
+        listBox.setPadding(0, dp(8), 0, dp(8));
+        box.addView(listBox);
+
         logView = new TextView(this);
         logView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         logView.setTextColor(Color.parseColor("#333333"));
-        logView.setPadding(0, dp(16), 0, 0);
+        logView.setPadding(0, dp(8), 0, 0);
         logView.setTextIsSelectable(true);
         box.addView(logView);
 
@@ -129,7 +146,6 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         setContentView(root);
-
         webView.loadUrl(HOME_URL);
     }
 
@@ -143,7 +159,7 @@ public class MainActivity extends Activity {
         b.setAllCaps(false);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(10);
+        lp.topMargin = dp(8);
         b.setLayoutParams(lp);
         b.setOnClickListener(l);
         return b;
@@ -151,6 +167,10 @@ public class MainActivity extends Activity {
 
     private void setStatus(String t) {
         runOnUiThread(() -> statusView.setText(t));
+    }
+
+    private void appendLog(String t) {
+        runOnUiThread(() -> logView.setText(t));
     }
 
     private void setLoggedIn(boolean v) {
@@ -164,10 +184,6 @@ public class MainActivity extends Activity {
                 loginButton.setText("登录教务系统");
             }
         });
-    }
-
-    private void appendLog(String t) {
-        runOnUiThread(() -> logView.setText(t));
     }
 
     private void startLogin() {
@@ -187,6 +203,11 @@ public class MainActivity extends Activity {
         CookieManager.getInstance().removeAllCookies(null);
         CookieManager.getInstance().flush();
         setLoggedIn(false);
+        items.clear();
+        runOnUiThread(() -> {
+            listBox.removeAllViews();
+            submitButton.setEnabled(false);
+        });
         webView.loadUrl(LOGIN_URL);
     }
 
@@ -197,6 +218,44 @@ public class MainActivity extends Activity {
         }
         setStatus("正在检查待评…");
         injectAsset("check_tasks.js");
+    }
+
+    private void confirmSubmit() {
+        JSONArray tasks = new JSONArray();
+        for (TaskItem t : items) {
+            if (t.box != null && t.box.isChecked() && "pending".equals(t.status)) {
+                try {
+                    JSONObject o = new JSONObject();
+                    o.put("kcmc", t.kcmc);
+                    o.put("kcrwdm", t.kcrwdm);
+                    o.put("wjdm", t.wjdm);
+                    o.put("xnxqdm", t.xnxqdm);
+                    tasks.put(o);
+                } catch (Exception e) {
+                    // ignore
+                }
+            }
+        }
+        if (tasks.length() == 0) {
+            Toast.makeText(this, "没有勾选任何课程", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final String taskJson = tasks.toString();
+        new AlertDialog.Builder(this)
+                .setTitle("确认提交")
+                .setMessage("将提交 " + tasks.length() + " 门课程评价，提交后不可撤回，确定吗？")
+                .setPositiveButton("提交", (d, w) -> {
+                    setStatus("正在提交…");
+                    submitButton.setEnabled(false);
+                    try {
+                        String script = "window.__TASKS__=" + taskJson + ";" + readAsset("submit_kcpj.js");
+                        webView.evaluateJavascript(script, null);
+                    } catch (Exception e) {
+                        setStatus("读取脚本失败: " + e.getMessage());
+                    }
+                })
+                .setNegativeButton("取消", null)
+                .show();
     }
 
     private void injectLoginScript() {
@@ -266,6 +325,47 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    private void renderTasks(JSONObject o) {
+        try {
+            JSONArray arr = o.optJSONArray("items");
+            items.clear();
+            listBox.removeAllViews();
+            int pending = 0;
+            for (int i = 0; arr != null && i < arr.length(); i++) {
+                JSONObject r = arr.getJSONObject(i);
+                TaskItem t = new TaskItem();
+                t.kcmc = r.optString("kcmc");
+                t.kcbh = r.optString("kcbh");
+                t.kcrwdm = r.optString("kcrwdm");
+                t.wjdm = r.optString("wjdm");
+                t.xnxqdm = r.optString("xnxqdm");
+                t.jksj = r.optString("jksj");
+                t.status = r.optString("status");
+
+                CheckBox cb = new CheckBox(this);
+                String label = t.kcmc + " · " + t.jksj;
+                if ("done".equals(t.status)) {
+                    cb.setText(label + "（已评）");
+                    cb.setEnabled(false);
+                } else if ("notyet".equals(t.status)) {
+                    cb.setText(label + "（未结课）");
+                    cb.setEnabled(false);
+                } else {
+                    cb.setText(label);
+                    cb.setChecked(true);
+                    pending++;
+                }
+                t.box = cb;
+                items.add(t);
+                listBox.addView(cb);
+            }
+            submitButton.setEnabled(pending > 0);
+            statusView.setText("学期 " + o.optString("xnxqdm") + "｜可评 " + pending + " 门／共 " + items.size() + " 门");
+        } catch (Exception e) {
+            setStatus("解析失败: " + e.getMessage());
+        }
+    }
+
     public class Bridge {
         @JavascriptInterface
         public void post(String json) {
@@ -279,22 +379,30 @@ public class MainActivity extends Activity {
                 } else if ("error".equals(type)) {
                     setStatus("失败：" + o.optString("msg"));
                 } else if ("tasks".equals(type)) {
-                    setStatus("学期 " + o.optString("xnxqdm")
-                            + "｜课程评价 " + o.optInt("kcpjTotal")
-                            + " 门｜随堂评价今天 " + o.optInt("ktpjTotal") + " 条");
-                    appendLog("kcpj 字段: " + o.optString("kcpjKeys")
-                            + "\n\n样本: " + String.valueOf(o.opt("kcpjSample"))
-                            + "\n\n随堂样本: " + String.valueOf(o.opt("ktpjSample")));
+                    runOnUiThread(() -> renderTasks(o));
+                } else if ("progress".equals(type)) {
+                    setStatus("提交中 " + o.optInt("done") + "/" + o.optInt("total") + "：" + o.optString("last"));
+                } else if ("result".equals(type)) {
+                    JSONArray rs = o.optJSONArray("results");
+                    int ok = 0, bad = 0;
+                    StringBuilder sb = new StringBuilder();
+                    for (int i = 0; rs != null && i < rs.length(); i++) {
+                        JSONObject r = rs.getJSONObject(i);
+                        boolean good = r.optBoolean("ok");
+                        if (good) ok++; else bad++;
+                        sb.append(good ? "✓ " : "✗ ").append(r.optString("kcmc"))
+                                .append(good ? "（" + r.optInt("wtpf") + " 分）" : "：" + r.optString("msg"))
+                                .append("\n");
+                    }
+                    setStatus("提交完成：成功 " + ok + "，失败 " + bad);
+                    appendLog(sb.toString());
+                    submitButton.setEnabled(false);
+                    checkTasks();
                 }
             } catch (Exception e) {
                 setStatus("bridge: " + json);
             }
         }
-    }
-
-    @Override
-    public void onBackPressed() {
-        super.onBackPressed();
     }
 
     @Override
