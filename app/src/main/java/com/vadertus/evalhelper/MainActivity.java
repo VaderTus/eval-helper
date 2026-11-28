@@ -67,7 +67,6 @@ public class MainActivity extends Activity {
         textColor = Themes.text();
         subColor = Themes.sub();
     }
-    }
 
     private WebView webView;
     private FrameLayout content;
