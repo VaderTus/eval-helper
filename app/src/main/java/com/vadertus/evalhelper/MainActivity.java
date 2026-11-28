@@ -140,7 +140,7 @@ public class MainActivity extends Activity {
         nav.setOrientation(LinearLayout.HORIZONTAL);
         nav.setBackgroundColor(cardColor);
         nav.setPadding(0, dp(6), 0, dp(6));
-        String[] tabs = {"📝 评教", "📅 课表", "🎓 考试", "🗂 模板", "⚙️ 设置"};
+        String[] tabs = {"🌤 今日", "📝 评教", "📅 课表", "⚙️ 设置"};
         for (int i = 0; i < tabs.length; i++) {
             final int idx = i;
             TextView t = new TextView(this);
@@ -224,10 +224,9 @@ public class MainActivity extends Activity {
             t.setTypeface(null, i == idx ? Typeface.BOLD : Typeface.NORMAL);
         }
         content.removeAllViews();
-        if (idx == 0) buildEvalTab();
-        else if (idx == 1) buildTimetableTab();
-        else if (idx == 2) buildExamTab();
-        else if (idx == 3) buildTemplateTab();
+        if (idx == 0) buildTodayTab();
+        else if (idx == 1) buildEvalTab();
+        else if (idx == 2) buildTimetableTab();
         else buildSettingsTab();
     }
 
@@ -242,6 +241,8 @@ public class MainActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(0, dp(12), 0, dp(12));
+
+        box.addView(buildTemplateCardCompact());
 
         LinearLayout head = card();
         head.addView(title("评课助手", 22, textColor));
@@ -298,6 +299,88 @@ public class MainActivity extends Activity {
     }
 
     // ---------------- 模板 ----------------
+
+    private void buildTodayTab() {
+        FrameLayout f = new FrameLayout(this);
+        content.addView(f);
+        TodayTab tt = new TodayTab(this, f, primary, onPrimary, subColor, textColor, cardColor, lineColor);
+        tt.load(false);
+    }
+
+    private LinearLayout buildTemplateCardCompact() {
+        LinearLayout c = card();
+        c.addView(title("模板", 16, textColor));
+        TextView hint = new TextView(this);
+        hint.setText("题数、题型一致的表单会共用同一套模板");
+        hint.setTextColor(subColor);
+        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        hint.setPadding(0, dp(4), 0, dp(4));
+        c.addView(hint);
+        c.addView(primaryButton("新建模板", v -> newTemplateDialog()));
+
+        JSONArray arr = loadTemplates();
+        if (arr.length() == 0) {
+            TextView t = new TextView(this);
+            t.setText("还没有模板");
+            t.setTextColor(subColor);
+            t.setPadding(0, dp(6), 0, 0);
+            c.addView(t);
+            return c;
+        }
+        for (int i = 0; i < arr.length(); i++) {
+            final int ti = i;
+            JSONObject tpl = arr.optJSONObject(i);
+            if (tpl == null) continue;
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0, dp(8), 0, 0);
+
+            LinearLayout col = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL);
+            col.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            TextView name = title(tpl.optString("name", "模板"), 13, textColor);
+            TextView sig = new TextView(this);
+            sig.setText(tpl.optString("sig"));
+            sig.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+            sig.setTextColor(subColor);
+            col.addView(name);
+            col.addView(sig);
+            row.addView(col);
+
+            TextView edit = new TextView(this);
+            edit.setText("编辑");
+            edit.setTextColor(primary);
+            edit.setPadding(dp(10), dp(4), dp(10), dp(4));
+            edit.setOnClickListener(v -> editTemplateDialog(ti));
+            row.addView(edit);
+
+            TextView del = new TextView(this);
+            del.setText("删除");
+            del.setTextColor(0xFFB3261E);
+            del.setPadding(dp(4), dp(4), dp(4), dp(4));
+            final String sigStr = tpl.optString("sig");
+            del.setOnClickListener(v -> new AlertDialog.Builder(this)
+                    .setTitle("删除模板")
+                    .setMessage("确定删除这个模板吗？")
+                    .setPositiveButton("删除", (d, w) -> {
+                        JSONArray all = loadTemplates();
+                        JSONArray kept = new JSONArray();
+                        for (int k = 0; k < all.length(); k++) {
+                            JSONObject o = all.optJSONObject(k);
+                            if (o != null && !sigStr.equals(o.optString("sig"))) kept.put(o);
+                        }
+                        saveTemplates(kept);
+                        switchTab(1);
+                    })
+                    .setNegativeButton("取消", null)
+                    .show());
+            row.addView(del);
+
+            c.addView(row);
+        }
+        return c;
+    }
 
     private void buildTimetableTab() {
         FrameLayout f = new FrameLayout(this);
@@ -380,7 +463,7 @@ public class MainActivity extends Activity {
                                     if (o != null && !sig.equals(o.optString("sig"))) kept.put(o);
                                 }
                                 saveTemplates(kept);
-                                switchTab(3);
+                                switchTab(1);
                             })
                             .setNegativeButton("取消", null)
                             .show();
@@ -725,7 +808,7 @@ public class MainActivity extends Activity {
             all.put(tpl);
             saveTemplates(all);
             Toast.makeText(this, "模板已创建", Toast.LENGTH_SHORT).show();
-            switchTab(3);
+            switchTab(1);
         } catch (Exception e) {
             Toast.makeText(this, "保存失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
@@ -843,7 +926,7 @@ public class MainActivity extends Activity {
                         all.put(index, tpl);
                         saveTemplates(all);
                         Toast.makeText(this, "模板已更新", Toast.LENGTH_SHORT).show();
-                        switchTab(3);
+                        switchTab(1);
                     } catch (Exception e) {
                         Toast.makeText(this, "保存失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
                     }
@@ -1136,6 +1219,7 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 }
+
 
 
 
