@@ -197,7 +197,7 @@ public class TimetableTab {
         gridWrap = new LinearLayout(act);
         gridWrap.setOrientation(LinearLayout.HORIZONTAL);
 
-        int cellH = dp(52);
+        int cellH = dp(58);
 
         LinearLayout leftCol = new LinearLayout(act);
         leftCol.setOrientation(LinearLayout.VERTICAL);
@@ -243,7 +243,7 @@ public class TimetableTab {
             TextView block = new TextView(act);
             String room = r.optString("jxcdmc");
             block.setText(shortName(r) + "\n@" + (room.isEmpty() ? "不用场地" : room));
-            block.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8);
+            block.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
             block.setTextColor(Color.WHITE);
             block.setPadding(dp(2), dp(2), dp(2), dp(2));
             block.setGravity(Gravity.TOP);
@@ -367,5 +367,6 @@ public class TimetableTab {
                 .show();
     }
 }
+
 
 
