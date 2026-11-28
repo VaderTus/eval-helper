@@ -311,6 +311,7 @@ public class MainActivity extends Activity {
         hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         hint.setPadding(0, dp(6), 0, dp(6));
         c.addView(hint);
+        c.addView(primaryButton("新建模板", v -> newTemplateDialog()));
 
         JSONArray arr = loadTemplates();
         if (arr.length() == 0) {
@@ -605,6 +606,114 @@ public class MainActivity extends Activity {
                     .setPositiveButton("好", null)
                     .show());
         }).start();
+    }
+
+    private void newTemplateDialog() {
+        String[] items = {
+                "课程评价模板（12 星 + 3 单选 + 2 主观）",
+                "随堂评价模板（4 星 + 1 判断）"
+        };
+        new AlertDialog.Builder(this)
+                .setTitle("新建模板")
+                .setItems(items, (d, which) -> {
+                    if (which == 0) createBaseKcpj();
+                    else createBaseKtpj();
+                })
+                .show();
+    }
+
+    private JSONObject jsonObj(String... kv) {
+        JSONObject o = new JSONObject();
+        try {
+            for (int i = 0; i + 1 < kv.length; i += 2) o.put(kv[i], kv[i + 1]);
+        } catch (Exception e) { }
+        return o;
+    }
+
+    private JSONArray strArray(String... vals) {
+        JSONArray a = new JSONArray();
+        for (String v : vals) a.put(v);
+        return a;
+    }
+
+    private void createBaseKcpj() {
+        try {
+            JSONArray meta = new JSONArray();
+            JSONArray answers = new JSONArray();
+            for (int i = 0; i < 12; i++) {
+                JSONObject m = jsonObj("t", "5", "text", "星级题 " + (i + 1));
+                meta.put(m);
+                JSONObject a = jsonObj("type", "star");
+                a.put("score", 5);
+                answers.put(a);
+            }
+            meta.put(jsonObj("t", "1", "text", "你担任的职务？"));
+            meta.getJSONObject(12).put("opts", strArray("教学信息员", "班团干部", "无职务"));
+            answers.put(jsonObj("type", "radio", "match", "无职务"));
+
+            meta.put(jsonObj("t", "1", "text", "本学期你是否达到课程学习要求？"));
+            meta.getJSONObject(13).put("opts", strArray("按要求完成了学习", "基本达到要求", "没达到课程学习要求"));
+            answers.put(jsonObj("type", "radio", "match", "按要求完成了学习"));
+
+            meta.put(jsonObj("t", "1", "text", "本学期自主学习的比例有多少？"));
+            meta.getJSONObject(14).put("opts", strArray("课程学时10%以内", "课程学时30%以内",
+                    "课程学时50%以内", "课程学时70%以内", "课程学时70%以上", "没有释放学时用于自主学习"));
+            answers.put(jsonObj("type", "radio", "match", "课程学时30%以内"));
+
+            meta.put(jsonObj("t", "3", "text", "对本课程的其他意见或建议？"));
+            answers.put(jsonObj("type", "textarea", "text", "无"));
+            meta.put(jsonObj("t", "3", "text", "授课教师中比较优秀的有哪几位？"));
+            answers.put(jsonObj("type", "textarea", "text", "无"));
+
+            saveBaseTemplate("课程评价 · 12星3单选2主观",
+                    "5,5,5,5,5,5,5,5,5,5,5,5,1,1,1,3,3", meta, answers);
+        } catch (Exception e) {
+            Toast.makeText(this, "创建失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void createBaseKtpj() {
+        try {
+            JSONArray meta = new JSONArray();
+            JSONArray answers = new JSONArray();
+            int[] stars = {5, 5, 4, 4};
+            for (int i = 0; i < 4; i++) {
+                meta.put(jsonObj("t", "5", "text", "星级题 " + (i + 1)));
+                JSONObject a = jsonObj("type", "star");
+                a.put("score", stars[i]);
+                answers.put(a);
+            }
+            meta.put(jsonObj("t", "1", "text", "判断题（选否）"));
+            meta.getJSONObject(4).put("opts", strArray("是", "否"));
+            answers.put(jsonObj("type", "radio", "match", "否"));
+            saveBaseTemplate("随堂评价 · 4星 + 判断否", "5,5,5,5,1", meta, answers);
+        } catch (Exception e) {
+            Toast.makeText(this, "创建失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void saveBaseTemplate(String name, String sig, JSONArray meta, JSONArray answers) {
+        try {
+            JSONArray all = loadTemplates();
+            for (int i = 0; i < all.length(); i++) {
+                JSONObject t = all.optJSONObject(i);
+                if (t != null && sig.equals(t.optString("sig"))) {
+                    Toast.makeText(this, "同结构的模板已存在，无需重复创建", Toast.LENGTH_LONG).show();
+                    return;
+                }
+            }
+            JSONObject tpl = new JSONObject();
+            tpl.put("sig", sig);
+            tpl.put("name", name);
+            tpl.put("answers", answers);
+            tpl.put("meta", meta);
+            all.put(tpl);
+            saveTemplates(all);
+            Toast.makeText(this, "模板已创建", Toast.LENGTH_SHORT).show();
+            switchTab(1);
+        } catch (Exception e) {
+            Toast.makeText(this, "保存失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
     }
 
     private void editTemplateDialog(int index) {
