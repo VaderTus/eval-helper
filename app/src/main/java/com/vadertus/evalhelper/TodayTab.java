@@ -109,7 +109,7 @@ public class TodayTab {
             if (!r.optString("jxhjmc").contains("考试") && !r.optString("khfsmc").contains("考试")) continue;
             long et = examMillis(r, monday);
             if (et <= 0) continue;
-            r.put("_examMillis", et);
+            try { r.put("_examMillis", et); } catch (Exception ex) { continue; }
             if (et > System.currentTimeMillis()) {
                 exams.add(r);
                 if (et < nearestTime) { nearestTime = et; nearest = r; }
@@ -371,3 +371,4 @@ public class TodayTab {
         return new SimpleDateFormat("M月d日 HH:mm").format(new java.util.Date(t));
     }
 }
+
