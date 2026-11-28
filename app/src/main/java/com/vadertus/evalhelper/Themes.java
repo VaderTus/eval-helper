@@ -1,8 +1,8 @@
 package com.vadertus.evalhelper;
 
 /**
- * 最终配色：1 元（青萍浮雪）与 50 元（青珉叠雪）合并，共 12 色。
- * 课程块用浅色底（同色提亮）+ 深色字（同色压深），保持同一色相。
+ * 最终配色：1 元（青萍浮雪）+ 50 元（青珉叠雪）合并，共 12 色。
+ * 课程块 = 同色 20% 透明底 + 同色提亮字（不是白底黑字）。
  */
 public class Themes {
 
@@ -11,15 +11,15 @@ public class Themes {
             0xFF528D67, 0xFFABD4BA, 0xFFC2EDD9, 0xFF51C1C0, 0xFFCFF2F5, 0xFF417A64
     };
 
-    public static int bg() { return 0xFF0F1A15; }
+    public static int bg() { return 0xFF203727; }
 
-    public static int card() { return 0xFF18271F; }
+    public static int card() { return 0xFF2A4433; }
 
-    public static int line() { return 0xFF2B4335; }
+    public static int line() { return 0xFF3C5A48; }
 
-    public static int text() { return 0xFFEEF5F0; }
+    public static int text() { return 0xFFF2F7F2; }
 
-    public static int sub() { return 0xFF9DB8A8; }
+    public static int sub() { return 0xFFB9CFC0; }
 
     public static int primary() { return 0xFF8FE3C4; }
 
@@ -42,9 +42,18 @@ public class Themes {
         return COURSE[Math.abs(h) % COURSE.length];
     }
 
-    /** 块的底色：同色提亮 */
-    public static int blockBg(int base) { return mix(base, 0xFFFFFFFF, 0.74f); }
+    /** 块的底色：同色，20% 透明 */
+    public static int blockBg(int base) {
+        return (base & 0x00FFFFFF) | 0x33000000;
+    }
 
-    /** 块的字色：同色压深 */
-    public static int blockInk(int base) { return mix(base, 0xFF000000, 0.45f); }
+    /** 块的字色：同色提亮，保证深底上看得清 */
+    public static int blockInk(int base) {
+        return mix(base, 0xFFFFFFFF, 0.32f);
+    }
+
+    /** 详情弹窗底色：深底 + 一点课程色 */
+    public static int dialogBg(int base) {
+        return mix(bg(), base, 0.30f);
+    }
 }
