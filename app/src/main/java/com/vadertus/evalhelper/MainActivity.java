@@ -612,7 +612,7 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(dp(16), dp(16));
                 vlp.rightMargin = dp(3);
                 v.setLayoutParams(vlp);
-                v.setBackground(round(c, 3));
+                v.setBackground(round(c, 3, 0));
                 sw.addView(v);
             }
             row.addView(sw);
@@ -1336,6 +1336,7 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 }
+
 
 
 
