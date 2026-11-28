@@ -7,7 +7,6 @@ import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.text.InputType;
-import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
@@ -16,11 +15,14 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -31,7 +33,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class MainActivity extends Activity {
 
@@ -55,7 +59,8 @@ public class MainActivity extends Activity {
     private final List<TaskItem> items = new ArrayList<>();
 
     static class TaskItem {
-        String kcmc, kcbh, kcrwdm, wjdm, xnxqdm, jksj, status;
+        String kcmc, kcbh, kcrwdm, wjdm, xnxqdm, jksj, status, sig;
+        JSONArray meta;
         CheckBox box;
     }
 
@@ -220,21 +225,142 @@ public class MainActivity extends Activity {
         injectAsset("check_tasks.js");
     }
 
+    // ---------- 模板 ----------
+
+    private JSONArray loadTemplates() {
+        try {
+            return new JSONArray(prefs.getString("templates", "[]"));
+        } catch (Exception e) {
+            return new JSONArray();
+        }
+    }
+
+    private void saveTemplates(JSONArray arr) {
+        prefs.edit().putString("templates", arr.toString()).apply();
+    }
+
+    private JSONObject findTemplate(String sig) {
+        JSONArray arr = loadTemplates();
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject t = arr.optJSONObject(i);
+            if (t != null && sig.equals(t.optString("sig"))) return t;
+        }
+        return null;
+    }
+
+    private void createTemplateDialog(String sig, JSONArray meta) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(12), dp(20), dp(8));
+
+        TextView head = new TextView(this);
+        head.setText("检测到新表单结构（" + (meta != null ? meta.length() : 0) + " 题）。\n星级固定 5 星、主观填「无」，请选择单选题答案：");
+        head.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        box.addView(head);
+
+        List<Spinner> spinners = new ArrayList<>();
+        List<Integer> spinnerIdx = new ArrayList<>();
+
+        for (int i = 0; meta != null && i < meta.length(); i++) {
+            JSONObject q = meta.optJSONObject(i);
+            if (q == null) continue;
+            if (!"1".equals(q.optString("t"))) continue;
+            JSONArray opts = q.optJSONArray("opts");
+            if (opts == null || opts.length() == 0) continue;
+
+            TextView label = new TextView(this);
+            label.setText("第 " + (i + 1) + " 题：" + q.optString("text"));
+            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            label.setPadding(0, dp(10), 0, 0);
+            box.addView(label);
+
+            String[] arr = new String[opts.length()];
+            for (int k = 0; k < opts.length(); k++) arr[k] = opts.optString(k);
+
+            Spinner sp = new Spinner(this);
+            ArrayAdapter<String> ad = new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, arr);
+            sp.setAdapter(ad);
+            box.addView(sp);
+            spinners.add(sp);
+            spinnerIdx.add(i);
+        }
+
+        ScrollView sc = new ScrollView(this);
+        sc.addView(box);
+
+        new AlertDialog.Builder(this)
+                .setTitle("新建模板")
+                .setView(sc)
+                .setPositiveButton("保存模板", (d, w) -> {
+                    try {
+                        JSONObject tpl = new JSONObject();
+                        tpl.put("sig", sig);
+                        tpl.put("name", "模板 " + (sig.split(",").length) + " 题");
+                        JSONArray answers = new JSONArray();
+                        int sp = 0;
+                        for (int i = 0; meta != null && i < meta.length(); i++) {
+                            JSONObject q = meta.optJSONObject(i);
+                            String t = q != null ? q.optString("t") : "5";
+                            JSONObject a = new JSONObject();
+                            if ("5".equals(t)) {
+                                a.put("type", "star");
+                                a.put("score", 5);
+                            } else if ("1".equals(t)) {
+                                a.put("type", "radio");
+                                if (sp < spinners.size()) {
+                                    int sel = spinners.get(sp).getSelectedItemPosition();
+                                    JSONArray opts = q.optJSONArray("opts");
+                                    a.put("match", opts != null ? opts.optString(sel) : "");
+                                    a.put("index", sel);
+                                }
+                                sp++;
+                            } else {
+                                a.put("type", "textarea");
+                                a.put("text", "无");
+                            }
+                            answers.put(a);
+                        }
+                        tpl.put("answers", answers);
+                        JSONArray arr = loadTemplates();
+                        arr.put(tpl);
+                        saveTemplates(arr);
+                        Toast.makeText(this, "模板已保存", Toast.LENGTH_SHORT).show();
+                        checkTasks();
+                    } catch (Exception e) {
+                        Toast.makeText(this, "保存失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    // ---------- 提交 ----------
+
     private void confirmSubmit() {
         JSONArray tasks = new JSONArray();
+        StringBuilder missing = new StringBuilder();
         for (TaskItem t : items) {
-            if (t.box != null && t.box.isChecked() && "pending".equals(t.status)) {
-                try {
-                    JSONObject o = new JSONObject();
-                    o.put("kcmc", t.kcmc);
-                    o.put("kcrwdm", t.kcrwdm);
-                    o.put("wjdm", t.wjdm);
-                    o.put("xnxqdm", t.xnxqdm);
-                    tasks.put(o);
-                } catch (Exception e) {
-                    // ignore
-                }
+            if (t.box == null || !t.box.isChecked() || !"pending".equals(t.status)) continue;
+            JSONObject tpl = findTemplate(t.sig);
+            if (tpl == null) {
+                missing.append(t.kcmc).append(" ");
+                continue;
             }
+            try {
+                JSONObject o = new JSONObject();
+                o.put("kcmc", t.kcmc);
+                o.put("kcrwdm", t.kcrwdm);
+                o.put("wjdm", t.wjdm);
+                o.put("xnxqdm", t.xnxqdm);
+                o.put("answers", tpl.optJSONArray("answers"));
+                tasks.put(o);
+            } catch (Exception e) {
+                // ignore
+            }
+        }
+        if (missing.length() > 0) {
+            Toast.makeText(this, "这些课程还没有模板：" + missing, Toast.LENGTH_LONG).show();
+            return;
         }
         if (tasks.length() == 0) {
             Toast.makeText(this, "没有勾选任何课程", Toast.LENGTH_SHORT).show();
@@ -257,6 +383,8 @@ public class MainActivity extends Activity {
                 .setNegativeButton("取消", null)
                 .show();
     }
+
+    // ---------- 脚本注入 ----------
 
     private void injectLoginScript() {
         String acc = prefs.getString("acc", "");
@@ -298,7 +426,7 @@ public class MainActivity extends Activity {
         hint.setText("学号");
         box.addView(hint);
 
-        android.widget.EditText eAcc = new android.widget.EditText(this);
+        EditText eAcc = new EditText(this);
         eAcc.setText(prefs.getString("acc", ""));
         box.addView(eAcc);
 
@@ -306,7 +434,7 @@ public class MainActivity extends Activity {
         hint2.setText("密码");
         box.addView(hint2);
 
-        android.widget.EditText ePwd = new android.widget.EditText(this);
+        EditText ePwd = new EditText(this);
         ePwd.setText(prefs.getString("pwd", ""));
         ePwd.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         box.addView(ePwd);
@@ -325,12 +453,16 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    // ---------- 列表渲染 ----------
+
     private void renderTasks(JSONObject o) {
         try {
             JSONArray arr = o.optJSONArray("items");
             items.clear();
             listBox.removeAllViews();
             int pending = 0;
+            Map<String, JSONArray> missingSigs = new HashMap<>();
+
             for (int i = 0; arr != null && i < arr.length(); i++) {
                 JSONObject r = arr.getJSONObject(i);
                 TaskItem t = new TaskItem();
@@ -341,6 +473,8 @@ public class MainActivity extends Activity {
                 t.xnxqdm = r.optString("xnxqdm");
                 t.jksj = r.optString("jksj");
                 t.status = r.optString("status");
+                t.sig = r.optString("sig", "");
+                t.meta = r.optJSONArray("meta");
 
                 CheckBox cb = new CheckBox(this);
                 String label = t.kcmc + " · " + t.jksj;
@@ -351,16 +485,24 @@ public class MainActivity extends Activity {
                     cb.setText(label + "（未结课）");
                     cb.setEnabled(false);
                 } else {
-                    cb.setText(label);
-                    cb.setChecked(true);
+                    boolean hasTpl = t.sig.isEmpty() || findTemplate(t.sig) != null;
+                    cb.setText(label + (hasTpl ? "" : "（需新建模板）"));
+                    cb.setChecked(hasTpl);
                     pending++;
+                    if (!hasTpl && t.meta != null) missingSigs.put(t.sig, t.meta);
                 }
                 t.box = cb;
                 items.add(t);
                 listBox.addView(cb);
             }
+
             submitButton.setEnabled(pending > 0);
             statusView.setText("学期 " + o.optString("xnxqdm") + "｜可评 " + pending + " 门／共 " + items.size() + " 门");
+
+            if (!missingSigs.isEmpty()) {
+                String firstSig = missingSigs.keySet().iterator().next();
+                createTemplateDialog(firstSig, missingSigs.get(firstSig));
+            }
         } catch (Exception e) {
             setStatus("解析失败: " + e.getMessage());
         }

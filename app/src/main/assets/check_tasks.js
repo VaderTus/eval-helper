@@ -1,6 +1,7 @@
 (function () {
   'use strict';
   function post(o) { try { AndroidBridge.post(JSON.stringify(o)); } catch (e) {} }
+  function enc(s) { return encodeURIComponent(String(s == null ? '' : s)); }
 
   async function api(path, body) {
     var r = await fetch(path, {
@@ -23,6 +24,33 @@
     return isNaN(t) ? 0 : t;
   }
 
+  async function formMeta(row) {
+    try {
+      var url = '/new/student/kcpj/pj.page?kcrwdm=' + enc(row.kcrwdm)
+        + '&wjdm=' + enc(row.wjdm) + '&xnxqdm=' + enc(row.xnxqdm);
+      var html = await (await fetch(url)).text();
+      var doc = new DOMParser().parseFromString(html, 'text/html');
+      var qs = doc.querySelectorAll('div.question');
+      var types = [], meta = [];
+      for (var i = 0; i < qs.length; i++) {
+        var el = qs[i];
+        var t = el.getAttribute('data-txdm');
+        types.push(t);
+        var h3 = el.querySelector('h3');
+        var plain = h3 ? h3.textContent.replace(/\s+/g, ' ').trim().slice(0, 40) : '';
+        var opts = [];
+        if (t === '1') {
+          var ins = el.querySelectorAll('input.radio.pjzb');
+          for (var k = 0; k < ins.length; k++) opts.push(ins[k].getAttribute('data-mc') || '');
+        }
+        meta.push({ t: t, text: plain, opts: opts });
+      }
+      return { sig: types.join(','), meta: meta };
+    } catch (e) {
+      return { sig: '?', meta: [] };
+    }
+  }
+
   (async function () {
     try {
       var xnxqdm = semesterCode();
@@ -30,30 +58,24 @@
 
       var kc = await api('/new/student/kcpj/xskcpjData',
         'xnxqdm=' + xnxqdm + '&primarySort=+kcbh+asc&page=1&rows=80&sort=kcbh&order=asc');
-      var items = (kc.rows || []).map(function (r) {
+      var rows = (kc.rows || []).map(function (r) {
         var t = parseTime(r.jksj);
-        var status = r.pjdm ? 'done' : (t && t <= now ? 'pending' : 'notyet');
         return {
           kcmc: r.kcmc || '', kcbh: r.kcbh || '', kcrwdm: r.kcrwdm || '',
-          wjdm: r.wjdm || '', xnxqdm: r.xnxqdm || xnxqdm, jksj: r.jksj || '', status: status
+          wjdm: r.wjdm || '', xnxqdm: r.xnxqdm || xnxqdm, jksj: r.jksj || '',
+          status: r.pjdm ? 'done' : (t && t <= now ? 'pending' : 'notyet')
         };
       });
 
-      var d = new Date();
-      var ymd = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
-      var kt = await api('/new/student/ktpj/xsktpjData',
-        'jsrq=' + ymd + '&page=1&rows=80&sort=jsrq,+jcdm2&order=desc');
-      var ktpj = (kt.rows || []).map(function (r) {
-        var t = parseTime(r.jksj);
-        var status = r.pjdm ? 'done' : (t && t <= now ? 'pending' : 'notyet');
-        return {
-          kcmc: r.kcmc || '', teaxm: r.teaxm || '', jksj: r.jksj || '',
-          pjdm: r.pjdm || '', dgksdm: r.dgksdm || '', teadm: r.teadm || '',
-          ktpj: r.ktpj || '', kcrwdm: r.kcrwdm || '', status: status
-        };
-      });
+      for (var i = 0; i < rows.length; i++) {
+        if (rows[i].status === 'pending') {
+          var fm = await formMeta(rows[i]);
+          rows[i].sig = fm.sig;
+          rows[i].meta = fm.meta;
+        }
+      }
 
-      post({ type: 'tasks', xnxqdm: xnxqdm, items: items, ktpj: ktpj });
+      post({ type: 'tasks', xnxqdm: xnxqdm, items: rows, ktpj: [] });
     } catch (e) {
       post({ type: 'error', msg: String(e && e.message ? e.message : e) });
     }
