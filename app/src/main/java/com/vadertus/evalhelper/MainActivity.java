@@ -412,7 +412,8 @@ public class MainActivity extends Activity {
         schHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         schHint.setPadding(0, dp(6), 0, dp(6));
         c3.addView(schHint);
-        c3.addView(primaryButton("开启定时", v -> enableSchedule()));`n        c3.addView(primaryButton("立即执行一次", v -> runNow()));
+        c3.addView(primaryButton("开启定时", v -> enableSchedule()));
+        c3.addView(primaryButton("立即执行一次", v -> runNow()));
         c3.addView(primaryButton("停止定时", v -> disableSchedule()));
         box.addView(c3);
 
