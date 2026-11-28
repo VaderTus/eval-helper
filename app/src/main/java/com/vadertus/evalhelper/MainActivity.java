@@ -5,9 +5,13 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.InputType;
 import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
@@ -44,12 +48,15 @@ public class MainActivity extends Activity {
     private static final String HOME_URL = BASE + "/new/welcome.page?ui=new";
     private static final String PREFS = "eval_helper";
 
+    private static final int C_PRIMARY = 0xFF0E7C66;
+    private static final int C_BG = 0xFFF7FBF8;
+    private static final int C_CARD = 0xFFFFFFFF;
+    private static final int C_LINE = 0xFFE3EEE9;
+    private static final int C_TEXT = 0xFF17211D;
+    private static final int C_SUB = 0xFF6B7F77;
+
     private WebView webView;
-    private TextView statusView;
-    private TextView logView;
-    private Button loginButton;
-    private Button submitButton;
-    private LinearLayout listBox;
+    private FrameLayout content;
     private SharedPreferences prefs;
 
     private boolean loginRequested = false;
@@ -57,6 +64,7 @@ public class MainActivity extends Activity {
     private boolean loggedIn = false;
 
     private final List<TaskItem> items = new ArrayList<>();
+    private int currentTab = 0;
 
     static class TaskItem {
         String kcmc, kcbh, kcrwdm, wjdm, xnxqdm, jksj, status, sig;
@@ -70,6 +78,7 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
 
         FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(C_BG);
 
         webView = new WebView(this);
         WebSettings s = webView.getSettings();
@@ -100,94 +109,294 @@ public class MainActivity extends Activity {
         root.addView(webView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        ScrollView panel = new ScrollView(this);
-        panel.setBackgroundColor(Color.WHITE);
-        panel.setFillViewport(true);
+        LinearLayout shell = new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setBackgroundColor(C_BG);
 
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(20), dp(24), dp(20), dp(20));
+        content = new FrameLayout(this);
+        shell.addView(content, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        TextView title = new TextView(this);
-        title.setText("评课助手");
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
-        title.setTextColor(Color.parseColor("#111111"));
-        box.addView(title);
+        LinearLayout nav = new LinearLayout(this);
+        nav.setOrientation(LinearLayout.HORIZONTAL);
+        nav.setBackgroundColor(C_CARD);
+        nav.setPadding(0, dp(6), 0, dp(6));
+        String[] tabs = {"评教", "模板", "设置"};
+        for (int i = 0; i < tabs.length; i++) {
+            final int idx = i;
+            TextView t = new TextView(this);
+            t.setText(tabs[i]);
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(0, dp(10), 0, dp(10));
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            t.setOnClickListener(v -> switchTab(idx));
+            nav.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        shell.addView(nav, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        this.nav = nav;
 
-        statusView = new TextView(this);
-        statusView.setText("检查中…");
-        statusView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        statusView.setTextColor(Color.parseColor("#666666"));
-        statusView.setPadding(0, dp(8), 0, dp(16));
-        box.addView(statusView);
-
-        loginButton = button("登录教务系统", v -> {
-            if (loggedIn) doLogout();
-            else startLogin();
-        });
-        box.addView(loginButton);
-
-        box.addView(button("设置账号", v -> showSettings()));
-        box.addView(button("检查待评", v -> checkTasks()));
-
-        submitButton = button("一键评完所选", v -> confirmSubmit());
-        submitButton.setEnabled(false);
-        box.addView(submitButton);
-
-        listBox = new LinearLayout(this);
-        listBox.setOrientation(LinearLayout.VERTICAL);
-        listBox.setPadding(0, dp(8), 0, dp(8));
-        box.addView(listBox);
-
-        logView = new TextView(this);
-        logView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        logView.setTextColor(Color.parseColor("#333333"));
-        logView.setPadding(0, dp(8), 0, 0);
-        logView.setTextIsSelectable(true);
-        box.addView(logView);
-
-        panel.addView(box);
-        root.addView(panel, new FrameLayout.LayoutParams(
+        root.addView(shell, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         setContentView(root);
+        switchTab(0);
         webView.loadUrl(HOME_URL);
     }
+
+    private LinearLayout nav;
 
     private int dp(int v) {
         return (int) (v * getResources().getDisplayMetrics().density);
     }
 
-    private Button button(String text, android.view.View.OnClickListener l) {
-        Button b = new Button(this);
-        b.setText(text);
-        b.setAllCaps(false);
+    private GradientDrawable round(int color, int radius, int strokeColor) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp(radius));
+        if (strokeColor != 0) g.setStroke(dp(1), strokeColor);
+        return g;
+    }
+
+    private TextView title(String text, int size, int color) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, size);
+        t.setTextColor(color);
+        t.setTypeface(null, Typeface.BOLD);
+        return t;
+    }
+
+    private LinearLayout card() {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setBackground(round(C_CARD, 16, C_LINE));
+        c.setPadding(dp(16), dp(14), dp(16), dp(14));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(8);
-        b.setLayoutParams(lp);
+        lp.setMargins(dp(16), dp(8), dp(16), dp(8));
+        c.setLayoutParams(lp);
+        return c;
+    }
+
+    private TextView primaryButton(String text, View.OnClickListener l) {
+        TextView b = new TextView(this);
+        b.setText(text);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        b.setTextColor(Color.WHITE);
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(dp(12), dp(12), dp(12), dp(12));
+        b.setBackground(round(C_PRIMARY, 12, 0));
         b.setOnClickListener(l);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(10);
+        b.setLayoutParams(lp);
         return b;
     }
 
-    private void setStatus(String t) {
-        runOnUiThread(() -> statusView.setText(t));
+    private void switchTab(int idx) {
+        currentTab = idx;
+        for (int i = 0; i < nav.getChildCount(); i++) {
+            TextView t = (TextView) nav.getChildAt(i);
+            t.setTextColor(i == idx ? C_PRIMARY : C_SUB);
+            t.setTypeface(null, i == idx ? Typeface.BOLD : Typeface.NORMAL);
+        }
+        content.removeAllViews();
+        if (idx == 0) buildEvalTab();
+        else if (idx == 1) buildTemplateTab();
+        else buildSettingsTab();
     }
 
-    private void appendLog(String t) {
-        runOnUiThread(() -> logView.setText(t));
+    // ---------------- 评教 ----------------
+
+    private TextView statusView;
+    private LinearLayout listBox;
+    private TextView submitButton;
+
+    private void buildEvalTab() {
+        ScrollView sc = new ScrollView(this);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(0, dp(12), 0, dp(12));
+
+        LinearLayout head = card();
+        head.addView(title("评课助手", 22, C_TEXT));
+        statusView = new TextView(this);
+        statusView.setText(loggedIn ? "已登录：" + prefs.getString("acc", "") : "未登录");
+        statusView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        statusView.setTextColor(C_SUB);
+        statusView.setPadding(0, dp(6), 0, 0);
+        head.addView(statusView);
+        head.addView(primaryButton(loggedIn ? "退出登录" : "登录教务系统",
+                v -> { if (loggedIn) doLogout(); else startLogin(); }));
+        head.addView(primaryButton("检查待评", v -> checkTasks()));
+        box.addView(head);
+
+        LinearLayout lc = card();
+        lc.addView(title("待评课程", 15, C_TEXT));
+        listBox = new LinearLayout(this);
+        listBox.setOrientation(LinearLayout.VERTICAL);
+        lc.addView(listBox);
+        submitButton = primaryButton("一键评完所选", v -> confirmSubmit());
+        submitButton.setEnabled(false);
+        lc.addView(submitButton);
+        box.addView(lc);
+
+        sc.addView(box);
+        content.addView(sc);
+        renderList();
+    }
+
+    private void renderList() {
+        if (listBox == null) return;
+        listBox.removeAllViews();
+        if (items.isEmpty()) {
+            TextView t = new TextView(this);
+            t.setText("点「检查待评」加载");
+            t.setTextColor(C_SUB);
+            listBox.addView(t);
+            return;
+        }
+        for (TaskItem it : items) {
+            CheckBox cb = new CheckBox(this);
+            String label = it.kcmc + " · " + it.jksj;
+            if ("done".equals(it.status)) { cb.setText(label + "（已评）"); cb.setEnabled(false); }
+            else if ("notyet".equals(it.status)) { cb.setText(label + "（未结课）"); cb.setEnabled(false); }
+            else {
+                boolean hasTpl = it.sig == null || it.sig.isEmpty() || findTemplate(it.sig) != null;
+                cb.setText(label + (hasTpl ? "" : "（需新建模板）"));
+                cb.setChecked(hasTpl);
+            }
+            cb.setTextColor(C_TEXT);
+            it.box = cb;
+            listBox.addView(cb);
+        }
+    }
+
+    // ---------------- 模板 ----------------
+
+    private void buildTemplateTab() {
+        ScrollView sc = new ScrollView(this);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(0, dp(12), 0, dp(12));
+
+        LinearLayout c = card();
+        c.addView(title("模板", 18, C_TEXT));
+        TextView hint = new TextView(this);
+        hint.setText("模板按表单结构匹配：题数、题型一致就共用一套答案。");
+        hint.setTextColor(C_SUB);
+        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        hint.setPadding(0, dp(6), 0, dp(6));
+        c.addView(hint);
+
+        JSONArray arr = loadTemplates();
+        if (arr.length() == 0) {
+            TextView t = new TextView(this);
+            t.setText("还没有模板。检查待评时遇到新结构会提示创建。");
+            t.setTextColor(C_SUB);
+            c.addView(t);
+        } else {
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject tpl = arr.optJSONObject(i);
+                if (tpl == null) continue;
+                final String sig = tpl.optString("sig");
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(0, dp(10), 0, dp(10));
+
+                LinearLayout col = new LinearLayout(this);
+                col.setOrientation(LinearLayout.VERTICAL);
+                col.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                TextView name = title(tpl.optString("name", "模板"), 14, C_TEXT);
+                TextView sub = new TextView(this);
+                sub.setText(sig);
+                sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+                sub.setTextColor(C_SUB);
+                col.addView(name);
+                col.addView(sub);
+                row.addView(col);
+
+                TextView del = new TextView(this);
+                del.setText("删除");
+                del.setTextColor(0xFFB3261E);
+                del.setPadding(dp(12), dp(6), dp(4), dp(6));
+                del.setOnClickListener(v -> {
+                    new AlertDialog.Builder(this)
+                            .setTitle("删除模板")
+                            .setMessage("确定删除这个模板吗？")
+                            .setPositiveButton("删除", (d, w) -> {
+                                JSONArray all = loadTemplates();
+                                JSONArray kept = new JSONArray();
+                                for (int k = 0; k < all.length(); k++) {
+                                    JSONObject o = all.optJSONObject(k);
+                                    if (o != null && !sig.equals(o.optString("sig"))) kept.put(o);
+                                }
+                                saveTemplates(kept);
+                                switchTab(1);
+                            })
+                            .setNegativeButton("取消", null)
+                            .show();
+                });
+                row.addView(del);
+                c.addView(row);
+
+                View line = new View(this);
+                line.setBackgroundColor(C_LINE);
+                c.addView(line, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+            }
+        }
+        box.addView(c);
+        sc.addView(box);
+        content.addView(sc);
+    }
+
+    // ---------------- 设置 ----------------
+
+    private void buildSettingsTab() {
+        ScrollView sc = new ScrollView(this);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(0, dp(12), 0, dp(12));
+
+        LinearLayout c1 = card();
+        c1.addView(title("账号", 16, C_TEXT));
+        TextView acc = new TextView(this);
+        acc.setText("学号：" + prefs.getString("acc", "（未设置）"));
+        acc.setTextColor(C_SUB);
+        acc.setPadding(0, dp(6), 0, dp(6));
+        c1.addView(acc);
+        c1.addView(primaryButton("修改账号密码", v -> showSettings()));
+        box.addView(c1);
+
+        LinearLayout c2 = card();
+        c2.addView(title("关于", 16, C_TEXT));
+        TextView about = new TextView(this);
+        about.setText("评课助手 · 开源项目\nhttps://github.com/VaderTus/eval-helper");
+        about.setTextColor(C_SUB);
+        about.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        about.setPadding(0, dp(6), 0, 0);
+        c2.addView(about);
+        box.addView(c2);
+
+        sc.addView(box);
+        content.addView(sc);
+    }
+
+    // ---------------- 逻辑 ----------------
+
+    private void setStatus(String t) {
+        runOnUiThread(() -> { if (statusView != null) statusView.setText(t); });
     }
 
     private void setLoggedIn(boolean v) {
         runOnUiThread(() -> {
             loggedIn = v;
-            if (v) {
-                statusView.setText("已登录：" + prefs.getString("acc", ""));
-                loginButton.setText("退出登录");
-            } else {
-                statusView.setText("未登录");
-                loginButton.setText("登录教务系统");
-            }
+            if (statusView != null) statusView.setText(v ? "已登录：" + prefs.getString("acc", "") : "未登录");
+            if (currentTab == 0) switchTab(0);
         });
     }
 
@@ -209,10 +418,7 @@ public class MainActivity extends Activity {
         CookieManager.getInstance().flush();
         setLoggedIn(false);
         items.clear();
-        runOnUiThread(() -> {
-            listBox.removeAllViews();
-            submitButton.setEnabled(false);
-        });
+        switchTab(0);
         webView.loadUrl(LOGIN_URL);
     }
 
@@ -225,14 +431,9 @@ public class MainActivity extends Activity {
         injectAsset("check_tasks.js");
     }
 
-    // ---------- 模板 ----------
-
     private JSONArray loadTemplates() {
-        try {
-            return new JSONArray(prefs.getString("templates", "[]"));
-        } catch (Exception e) {
-            return new JSONArray();
-        }
+        try { return new JSONArray(prefs.getString("templates", "[]")); }
+        catch (Exception e) { return new JSONArray(); }
     }
 
     private void saveTemplates(JSONArray arr) {
@@ -254,17 +455,15 @@ public class MainActivity extends Activity {
         box.setPadding(dp(20), dp(12), dp(20), dp(8));
 
         TextView head = new TextView(this);
-        head.setText("检测到新表单结构（" + (meta != null ? meta.length() : 0) + " 题）。\n星级固定 5 星、主观填「无」，请选择单选题答案：");
+        head.setText("新表单结构（" + (meta != null ? meta.length() : 0) + " 题）。星级固定 5 星、主观填「无」，请选择单选题答案：");
         head.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         box.addView(head);
 
         List<Spinner> spinners = new ArrayList<>();
-        List<Integer> spinnerIdx = new ArrayList<>();
 
         for (int i = 0; meta != null && i < meta.length(); i++) {
             JSONObject q = meta.optJSONObject(i);
-            if (q == null) continue;
-            if (!"1".equals(q.optString("t"))) continue;
+            if (q == null || !"1".equals(q.optString("t"))) continue;
             JSONArray opts = q.optJSONArray("opts");
             if (opts == null || opts.length() == 0) continue;
 
@@ -276,13 +475,10 @@ public class MainActivity extends Activity {
 
             String[] arr = new String[opts.length()];
             for (int k = 0; k < opts.length(); k++) arr[k] = opts.optString(k);
-
             Spinner sp = new Spinner(this);
-            ArrayAdapter<String> ad = new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, arr);
-            sp.setAdapter(ad);
+            sp.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, arr));
             box.addView(sp);
             spinners.add(sp);
-            spinnerIdx.add(i);
         }
 
         ScrollView sc = new ScrollView(this);
@@ -295,7 +491,7 @@ public class MainActivity extends Activity {
                     try {
                         JSONObject tpl = new JSONObject();
                         tpl.put("sig", sig);
-                        tpl.put("name", "模板 " + (sig.split(",").length) + " 题");
+                        tpl.put("name", "模板 " + sig.split(",").length + " 题");
                         JSONArray answers = new JSONArray();
                         int sp = 0;
                         for (int i = 0; meta != null && i < meta.length(); i++) {
@@ -334,18 +530,13 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    // ---------- 提交 ----------
-
     private void confirmSubmit() {
         JSONArray tasks = new JSONArray();
         StringBuilder missing = new StringBuilder();
         for (TaskItem t : items) {
             if (t.box == null || !t.box.isChecked() || !"pending".equals(t.status)) continue;
             JSONObject tpl = findTemplate(t.sig);
-            if (tpl == null) {
-                missing.append(t.kcmc).append(" ");
-                continue;
-            }
+            if (tpl == null) { missing.append(t.kcmc).append(" "); continue; }
             try {
                 JSONObject o = new JSONObject();
                 o.put("kcmc", t.kcmc);
@@ -354,9 +545,7 @@ public class MainActivity extends Activity {
                 o.put("xnxqdm", t.xnxqdm);
                 o.put("answers", tpl.optJSONArray("answers"));
                 tasks.put(o);
-            } catch (Exception e) {
-                // ignore
-            }
+            } catch (Exception e) { }
         }
         if (missing.length() > 0) {
             Toast.makeText(this, "这些课程还没有模板：" + missing, Toast.LENGTH_LONG).show();
@@ -383,8 +572,6 @@ public class MainActivity extends Activity {
                 .setNegativeButton("取消", null)
                 .show();
     }
-
-    // ---------- 脚本注入 ----------
 
     private void injectLoginScript() {
         String acc = prefs.getString("acc", "");
@@ -422,18 +609,16 @@ public class MainActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(24), dp(16), dp(24), dp(8));
 
-        TextView hint = new TextView(this);
-        hint.setText("学号");
-        box.addView(hint);
-
+        TextView h1 = new TextView(this);
+        h1.setText("学号");
+        box.addView(h1);
         EditText eAcc = new EditText(this);
         eAcc.setText(prefs.getString("acc", ""));
         box.addView(eAcc);
 
-        TextView hint2 = new TextView(this);
-        hint2.setText("密码");
-        box.addView(hint2);
-
+        TextView h2 = new TextView(this);
+        h2.setText("密码");
+        box.addView(h2);
         EditText ePwd = new EditText(this);
         ePwd.setText(prefs.getString("pwd", ""));
         ePwd.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
@@ -453,16 +638,11 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    // ---------- 列表渲染 ----------
-
     private void renderTasks(JSONObject o) {
         try {
             JSONArray arr = o.optJSONArray("items");
             items.clear();
-            listBox.removeAllViews();
-            int pending = 0;
             Map<String, JSONArray> missingSigs = new HashMap<>();
-
             for (int i = 0; arr != null && i < arr.length(); i++) {
                 JSONObject r = arr.getJSONObject(i);
                 TaskItem t = new TaskItem();
@@ -475,33 +655,18 @@ public class MainActivity extends Activity {
                 t.status = r.optString("status");
                 t.sig = r.optString("sig", "");
                 t.meta = r.optJSONArray("meta");
-
-                CheckBox cb = new CheckBox(this);
-                String label = t.kcmc + " · " + t.jksj;
-                if ("done".equals(t.status)) {
-                    cb.setText(label + "（已评）");
-                    cb.setEnabled(false);
-                } else if ("notyet".equals(t.status)) {
-                    cb.setText(label + "（未结课）");
-                    cb.setEnabled(false);
-                } else {
-                    boolean hasTpl = t.sig.isEmpty() || findTemplate(t.sig) != null;
-                    cb.setText(label + (hasTpl ? "" : "（需新建模板）"));
-                    cb.setChecked(hasTpl);
-                    pending++;
-                    if (!hasTpl && t.meta != null) missingSigs.put(t.sig, t.meta);
-                }
-                t.box = cb;
                 items.add(t);
-                listBox.addView(cb);
+                if ("pending".equals(t.status) && !t.sig.isEmpty() && findTemplate(t.sig) == null && t.meta != null) {
+                    missingSigs.put(t.sig, t.meta);
+                }
             }
-
-            submitButton.setEnabled(pending > 0);
-            statusView.setText("学期 " + o.optString("xnxqdm") + "｜可评 " + pending + " 门／共 " + items.size() + " 门");
-
+            int pending = 0;
+            for (TaskItem t : items) if ("pending".equals(t.status)) pending++;
+            if (currentTab == 0) switchTab(0);
+            if (statusView != null) statusView.setText("学期 " + o.optString("xnxqdm") + "｜可评 " + pending + " 门／共 " + items.size() + " 门");
             if (!missingSigs.isEmpty()) {
-                String firstSig = missingSigs.keySet().iterator().next();
-                createTemplateDialog(firstSig, missingSigs.get(firstSig));
+                String first = missingSigs.keySet().iterator().next();
+                createTemplateDialog(first, missingSigs.get(first));
             }
         } catch (Exception e) {
             setStatus("解析失败: " + e.getMessage());
@@ -510,38 +675,38 @@ public class MainActivity extends Activity {
 
     private void handlePost(String json) {
         try {
-                JSONObject o = new JSONObject(json);
-                String type = o.optString("type");
-                if ("log".equals(type)) {
-                    setStatus(o.optString("msg"));
-                } else if ("done".equals(type)) {
-                    setStatus("验证码已提交，等待登录…");
-                } else if ("error".equals(type)) {
-                    setStatus("失败：" + o.optString("msg"));
-                } else if ("tasks".equals(type)) {
-                    runOnUiThread(() -> renderTasks(o));
-                } else if ("progress".equals(type)) {
-                    setStatus("提交中 " + o.optInt("done") + "/" + o.optInt("total") + "：" + o.optString("last"));
-                } else if ("result".equals(type)) {
-                    JSONArray rs = o.optJSONArray("results");
-                    int ok = 0, bad = 0;
-                    StringBuilder sb = new StringBuilder();
-                    for (int i = 0; rs != null && i < rs.length(); i++) {
-                        JSONObject r = rs.getJSONObject(i);
-                        boolean good = r.optBoolean("ok");
-                        if (good) ok++; else bad++;
-                        sb.append(good ? "✓ " : "✗ ").append(r.optString("kcmc"))
-                                .append(good ? "（" + r.optInt("wtpf") + " 分）" : "：" + r.optString("msg"))
-                                .append("\n");
-                    }
-                    setStatus("提交完成：成功 " + ok + "，失败 " + bad);
-                    appendLog(sb.toString());
-                    submitButton.setEnabled(false);
-                    checkTasks();
+            JSONObject o = new JSONObject(json);
+            String type = o.optString("type");
+            if ("log".equals(type)) {
+                setStatus(o.optString("msg"));
+            } else if ("done".equals(type)) {
+                setStatus("验证码已提交，等待登录…");
+            } else if ("error".equals(type)) {
+                setStatus("失败：" + o.optString("msg"));
+            } else if ("tasks".equals(type)) {
+                renderTasks(o);
+            } else if ("progress".equals(type)) {
+                setStatus("提交中 " + o.optInt("done") + "/" + o.optInt("total") + "：" + o.optString("last"));
+            } else if ("result".equals(type)) {
+                JSONArray rs = o.optJSONArray("results");
+                int ok = 0, bad = 0;
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; rs != null && i < rs.length(); i++) {
+                    JSONObject r = rs.getJSONObject(i);
+                    boolean good = r.optBoolean("ok");
+                    if (good) ok++; else bad++;
+                    sb.append(good ? "✓ " : "✗ ").append(r.optString("kcmc"))
+                            .append(good ? "（" + r.optInt("wtpf") + " 分）" : "：" + r.optString("msg"))
+                            .append("\n");
                 }
-            } catch (Exception e) {
-                setStatus("bridge: " + json);
+                setStatus("提交完成：成功 " + ok + "，失败 " + bad);
+                if (currentTab == 0) switchTab(0);
+                Toast.makeText(this, sb.toString(), Toast.LENGTH_LONG).show();
+                checkTasks();
             }
+        } catch (Exception e) {
+            setStatus("bridge: " + json);
+        }
     }
 
     public class Bridge {
