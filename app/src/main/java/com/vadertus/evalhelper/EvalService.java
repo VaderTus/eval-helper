@@ -32,7 +32,7 @@ public class EvalService extends Service {
             public void run() {
                 new Thread(() -> {
                     if (!JwEngine.cookie().isEmpty() && !JwEngine.sessionAlive()) {
-                        notify("登录已失效", "打开 App 重新登录一次", true);
+                        postNotification("登录已失效", "打开 App 重新登录一次", true);
                     }
                 }).start();
                 handler.postDelayed(this, 10 * 60 * 1000L);
@@ -52,9 +52,9 @@ public class EvalService extends Service {
     private void runEvaluation() {
         try {
             String summary = JwEngine.runPending(this);
-            notify("定时评课完成", summary, true);
+            postNotification("定时评课完成", summary, true);
         } catch (Exception e) {
-            notify("定时评课失败", String.valueOf(e.getMessage()), true);
+            postNotification("定时评课失败", String.valueOf(e.getMessage()), true);
         }
     }
 
@@ -91,7 +91,7 @@ public class EvalService extends Service {
         return b.build();
     }
 
-    private void notify(String title, String text, boolean alert) {
+    private void postNotification(String title, String text, boolean alert) {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (nm != null) {
             nm.notify((int) (System.currentTimeMillis() % 100000), buildNotification(title, text, alert));
@@ -109,3 +109,5 @@ public class EvalService extends Service {
         super.onDestroy();
     }
 }
+
+
