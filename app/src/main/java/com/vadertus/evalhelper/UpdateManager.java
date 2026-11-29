@@ -22,6 +22,8 @@ import java.net.URL;
 public class UpdateManager {
 
     public static final String API = "https://api.github.com/repos/VaderTus/eval-helper/releases/latest";
+    /** 国内可用：jsDelivr 上的版本文件（不依赖 GitHub 直连） */
+    public static final String CHANNEL = "https://cdn.jsdelivr.net/gh/VaderTus/eval-helper@main/docs/version.json";
 
     public static class Info {
         public int code;
@@ -31,6 +33,36 @@ public class UpdateManager {
     }
 
     public static Info check() {
+        Info viaChannel = checkChannel();
+        if (viaChannel != null) return viaChannel;
+        return checkApi();
+    }
+
+    private static Info checkChannel() {
+        try {
+            HttpURLConnection conn = (HttpURLConnection) new URL(CHANNEL).openConnection();
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(12000);
+            conn.setRequestProperty("User-Agent", "smuhelper");
+            InputStream is = conn.getInputStream();
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = is.read(buf)) > 0) bos.write(buf, 0, n);
+            JSONObject j = new JSONObject(bos.toString("UTF-8"));
+            Info info = new Info();
+            info.code = j.optInt("versionCode", 0);
+            info.tag = j.optString("versionName", "");
+            info.apkUrl = j.optString("url", "");
+            info.notes = "";
+            if (info.code <= 0 || info.apkUrl.isEmpty()) return null;
+            return info;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static Info checkApi() {
         try {
             HttpURLConnection conn = (HttpURLConnection) new URL(API).openConnection();
             conn.setConnectTimeout(12000);
@@ -125,3 +157,4 @@ public class UpdateManager {
         return false;
     }
 }
+
