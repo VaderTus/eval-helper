@@ -40,7 +40,7 @@ public class UpdateManager {
 
     private static Info checkChannel() {
         try {
-            HttpURLConnection conn = (HttpURLConnection) new URL(CHANNEL).openConnection();
+            HttpURLConnection conn = (HttpURLConnection) new URL(CHANNEL + "?t=" + (System.currentTimeMillis() / 3600000L)).openConnection();
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(12000);
             conn.setRequestProperty("User-Agent", "smuhelper");
@@ -157,4 +157,5 @@ public class UpdateManager {
         return false;
     }
 }
+
 
