@@ -9,10 +9,11 @@ import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.OverScroller;
 
 /**
- * 三张表拼成的一条“长纸”：左（上周）中（本周）右（下周）。
- * 三块面板一次建好，翻页只换内容、不重建容器，避免滚动位置被打乱。
+ * 三张表拼成的一条“长纸”。
+ * 松手后用自己的 Scroller 做减速滑动 + 吸附，跟 ViewPager 一个思路。
  */
 public class WeekStrip extends HorizontalScrollView {
 
@@ -34,17 +35,20 @@ public class WeekStrip extends HorizontalScrollView {
 
     private final LinearLayout container;
     private final FrameLayout[] panels = new FrameLayout[3];
+    private final OverScroller scroller;
     private final int slop;
 
     private int week = 1, minWeek = 1, maxWeek = 20;
     private float downX, downY, lastVx = 0;
     private boolean horizontal = false;
     private boolean built = false;
+    private int pendingPage = 1;
     private VelocityTracker vt;
 
     public WeekStrip(Context c) {
         super(c);
         slop = ViewConfiguration.get(c).getScaledTouchSlop();
+        scroller = new OverScroller(c);
         setHorizontalScrollBarEnabled(false);
         setOverScrollMode(OVER_SCROLL_NEVER);
         container = new LinearLayout(c);
@@ -127,6 +131,8 @@ public class WeekStrip extends HorizontalScrollView {
                 downY = ev.getY();
                 horizontal = false;
                 lastVx = 0;
+                pendingPage = 1;
+                if (!scroller.isFinished()) scroller.abortAnimation();
                 if (vt == null) vt = VelocityTracker.obtain();
                 vt.clear();
                 vt.addMovement(ev);
@@ -157,12 +163,12 @@ public class WeekStrip extends HorizontalScrollView {
             lastVx = vt.getXVelocity();
             vt.recycle();
             vt = null;
-            postDelayed(this::snap, 40);
+            post(this::snap);
         }
         return super.onTouchEvent(ev);
     }
 
-    /** 禁用惯性：翻页完全由 snap 决定，避免滚动动画与重建打架 */
+    /** 惯性由我们自己的 scroller 接管，避免和 HorizontalScrollView 打架 */
     @Override
     public void fling(int velocityX) {
     }
@@ -170,21 +176,50 @@ public class WeekStrip extends HorizontalScrollView {
     private void snap() {
         int w = getWidth();
         if (w <= 0) return;
-        int dx = getScrollX() - w;
-        boolean commit = Math.abs(dx) > w * 0.22f || Math.abs(lastVx) > 700;
-        if (!commit || dx == 0) {
-            smoothScrollTo(w, 0);
+        int x = getScrollX();
+        int page = Math.round((float) x / w);
+        if (Math.abs(x - w) > w * 0.02f) {
+            page = x > w ? 2 : 0;
+        } else {
+            page = 1;
+        }
+        if (Math.abs(lastVx) > 420) {
+            page = lastVx < 0 ? 2 : 0;
+        }
+        if (page == 0 && week <= minWeek) page = 1;
+        if (page == 2 && week >= maxWeek) page = 1;
+
+        int dx = page * w - x;
+        if (dx == 0) {
+            if (page != 1) commitPage(page);
             return;
         }
-        int dir = dx > 0 ? 1 : -1;
-        int target = week + dir;
+        pendingPage = page;
+        scroller.startScroll(x, 0, dx, 0, 260);
+        postInvalidateOnAnimation();
+    }
+
+    @Override
+    public void computeScroll() {
+        if (scroller.computeScrollOffset()) {
+            scrollTo(scroller.getCurrX(), 0);
+            postInvalidateOnAnimation();
+        } else if (pendingPage != 1) {
+            int p = pendingPage;
+            pendingPage = 1;
+            commitPage(p);
+        }
+    }
+
+    private void commitPage(int page) {
+        int target = week + (page == 2 ? 1 : -1);
         if (target < minWeek || target > maxWeek) {
-            smoothScrollTo(w, 0);
+            scrollTo(getWidth(), 0);
             return;
         }
         week = target;
         refill();
-        scrollTo(w, 0);
+        scrollTo(getWidth(), 0);
         if (listener != null) listener.onWeek(week);
     }
 }

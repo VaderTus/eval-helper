@@ -302,9 +302,9 @@ public class TimetableTab {
             String name = r.optString("kcmc");
             if (name.length() > 8) name = name.substring(0, 8);
             block.setText(name + "\n@" + (room.isEmpty() ? "不用场地" : room));
-            block.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            block.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             block.setPadding(dp(3), dp(3), dp(3), dp(3));
-            block.setGravity(Gravity.TOP);
+            block.setGravity(Gravity.CENTER);
 
             int base = Themes.baseOf(r.optString("kcbh") + r.optString("kcmc"));
             GradientDrawable g = new GradientDrawable();
@@ -391,4 +391,5 @@ public class TimetableTab {
         d.show();
     }
 }
+
 
