@@ -67,6 +67,8 @@ public class MainActivity extends Activity {
     private boolean loginRequested = false;
     private boolean injected = false;
     private boolean loggedIn = false;
+    private LinearLayout ktpjBox;
+    private TextView ktpjStatus;
     private boolean autoLogging = false;
     private long lastLoginAttempt = 0;
     private static java.lang.ref.WeakReference<MainActivity> CURRENT;
@@ -511,7 +513,329 @@ public class MainActivity extends Activity {
         statusView.setTextColor(subColor);
         statusView.setPadding(0, dp(6), 0, dp(6));
         c.addView(statusView);
-        c.addView(primaryButton("检查待评", v -> checkTasks()));
+        c.addView(primaryButton("检查待评", v -> { checkTasks(); loadKtpj(); }));
+        return c;
+    }
+
+    private LinearLayout buildKtpjCard() {
+        LinearLayout c = card();
+        c.addView(title("随堂评", 16, textColor));
+        ktpjStatus = new TextView(this);
+        ktpjStatus.setText("点「检查」查看近 4 天的随堂评任务");
+        ktpjStatus.setTextColor(subColor);
+        ktpjStatus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        ktpjStatus.setPadding(0, dp(6), 0, dp(6));
+        c.addView(ktpjStatus);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        TextView check = primaryButton("检查", v -> loadKtpj());
+        TextView one = primaryButton("一键评随堂", v -> runKtpj());
+        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp1.rightMargin = dp(8);
+        row.addView(check, lp1);
+        row.addView(one, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        c.addView(row);
+
+        ktpjBox = new LinearLayout(this);
+        ktpjBox.setOrientation(LinearLayout.VERTICAL);
+        c.addView(ktpjBox);
+        return c;
+    }
+
+    public void loadKtpj() {
+        if (ktpjBox == null) return;
+        ktpjBox.removeAllViews();
+        TextView t = new TextView(this);
+        t.setText("检查中…");
+        t.setTextColor(subColor);
+        ktpjBox.addView(t);
+        new Thread(() -> {
+            JSONArray rows = JwEngine.fetchKtpjRange(3);
+            final List<String> pending = new ArrayList<>(), done = new ArrayList<>(), notyet = new ArrayList<>();
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            String now = JwEngine.nowStamp();
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject r = rows.optJSONObject(i);
+                if (r == null) continue;
+                String key = r.optString("ktpj") + "|" + r.optString("teadm");
+                if (!seen.add(key)) continue;
+                String label = r.optString("kcmc") + " · " + r.optString("teaxm")
+                        + " · " + r.optString("jksj").replace("T", " ");
+                if (!r.optString("pjdm").isEmpty()) done.add(label);
+                else if (r.optString("jksj").compareTo(now) > 0) notyet.add(label);
+                else pending.add(label);
+            }
+            runOnUiThread(() -> renderKtpj(pending, done, notyet));
+        }).start();
+    }
+
+    private void renderKtpj(List<String> pending, List<String> done, List<String> notyet) {
+        if (ktpjBox == null) return;
+        ktpjBox.removeAllViews();
+        if (ktpjStatus != null) {
+            ktpjStatus.setText("待评 " + pending.size() + " · 已评 " + done.size() + " · 未到 " + notyet.size());
+        }
+        TextView ph = new TextView(this);
+        ph.setText("待评 " + pending.size());
+        ph.setTextColor(textColor);
+        ph.setTypeface(Typeface.DEFAULT_BOLD);
+        ph.setPadding(0, dp(6), 0, dp(2));
+        ktpjBox.addView(ph);
+        if (pending.isEmpty()) {
+            TextView t = new TextView(this);
+            t.setText("近 4 天没有待评的随堂评");
+            t.setTextColor(subColor);
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            ktpjBox.addView(t);
+        }
+        for (String s : pending) ktpjBox.addView(simpleRow(s));
+        if (!done.isEmpty()) ktpjBox.addView(stringGroup("已评 " + done.size(), done));
+        if (!notyet.isEmpty()) ktpjBox.addView(stringGroup("未到时间 " + notyet.size(), notyet));
+    }
+
+    private TextView simpleRow(String s) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextColor(textColor);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        t.setPadding(0, dp(4), 0, dp(4));
+        return t;
+    }
+
+    private LinearLayout stringGroup(String label, List<String> list) {
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        TextView head = new TextView(this);
+        head.setText("▸ " + label);
+        head.setTextColor(subColor);
+        head.setPadding(0, dp(10), 0, dp(2));
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setVisibility(android.view.View.GONE);
+        for (String s : list) box.addView(simpleRow(s));
+        head.setOnClickListener(v -> {
+            boolean open = box.getVisibility() == android.view.View.VISIBLE;
+            box.setVisibility(open ? android.view.View.GONE : android.view.View.VISIBLE);
+            head.setText((open ? "▸ " : "▾ ") + label);
+        });
+        wrap.addView(head);
+        wrap.addView(box);
+        return wrap;
+    }
+    private void renderList() {
+        if (listBox == null) return;
+        listBox.removeAllViews();
+        if (items.isEmpty()) {
+            TextView t = new TextView(this);
+            t.setText("点「检查待评」加载");
+            t.setTextColor(subColor);
+            listBox.addView(t);
+            return;
+        }
+
+        List<TaskItem> pending = new ArrayList<>(), notyet = new ArrayList<>(), done = new ArrayList<>();
+        for (TaskItem it : items) {
+            if ("pending".equals(it.status)) pending.add(it);
+            else if ("done".equals(it.status)) done.add(it);
+            else notyet.add(it);
+        }
+
+        TextView ph = new TextView(this);
+        ph.setText("待评 " + pending.size());
+        ph.setTextColor(textColor);
+        ph.setTypeface(Typeface.DEFAULT_BOLD);
+        ph.setPadding(0, dp(6), 0, dp(2));
+        listBox.addView(ph);
+        for (TaskItem it : pending) listBox.addView(rowOf(it));
+
+        if (!notyet.isEmpty()) listBox.addView(groupToggle("未结课 " + notyet.size(), notyet));
+        if (!done.isEmpty()) listBox.addView(groupToggle("已评 " + done.size(), done));
+    }
+
+    private LinearLayout groupToggle(String label, List<TaskItem> list) {
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        TextView head = new TextView(this);
+        head.setText("▸ " + label);
+        head.setTextColor(subColor);
+        head.setPadding(0, dp(10), 0, dp(2));
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setVisibility(android.view.View.GONE);
+        for (TaskItem it : list) box.addView(rowOf(it));
+        head.setOnClickListener(v -> {
+            boolean open = box.getVisibility() == android.view.View.VISIBLE;
+            box.setVisibility(open ? android.view.View.GONE : android.view.View.VISIBLE);
+            head.setText((open ? "▸ " : "▾ ") + label);
+        });
+        wrap.addView(head);
+        wrap.addView(box);
+        return wrap;
+    }
+
+    private LinearLayout rowOf(TaskItem it) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(0, dp(4), 0, dp(4));
+        TextView name = new TextView(this);
+        name.setText(it.kcmc);
+        name.setTextColor(textColor);
+        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        row.addView(name);
+        TextView sub = new TextView(this);
+        sub.setText(it.jksj);
+        sub.setTextColor(subColor);
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        row.addView(sub);
+        if ("pending".equals(it.status)) {
+            CheckBox cb = new CheckBox(this);
+            cb.setText("评这门");
+            boolean hasTpl = it.sig == null || it.sig.isEmpty() || findTemplate(it.sig) != null;
+            cb.setChecked(hasTpl);
+            cb.setTextColor(textColor);
+            it.box = cb;
+            row.addView(cb);
+        }
+        return row;
+    }
+
+    private LinearLayout buildTemplateCard() {
+        LinearLayout c = card();
+        c.addView(title("模板", 16, textColor));
+
+        final TextView exist = new TextView(this);
+        exist.setText("已有模板  ▸");
+        exist.setTextColor(textColor);
+        exist.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        exist.setPadding(0, dp(10), 0, dp(6));
+        c.addView(exist);
+
+        final LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setVisibility(android.view.View.GONE);
+        JSONArray arr = loadTemplates();
+        if (arr.length() == 0) {
+            TextView t = new TextView(this);
+            t.setText("还没有模板，点下面「新建模板」");
+            t.setTextColor(subColor);
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            body.addView(t);
+        }
+        for (int i = 0; i < arr.length(); i++) {
+            final int ti = i;
+            JSONObject tpl = arr.optJSONObject(i);
+            if (tpl == null) continue;
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0, dp(7), 0, dp(7));
+
+            TextView name = new TextView(this);
+            name.setText(tpl.optString("name", "模板"));
+            name.setTextColor(textColor);
+            name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            name.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            row.addView(name);
+
+            TextView edit = new TextView(this);
+            edit.setText("修改");
+            edit.setTextColor(primary);
+            edit.setPadding(dp(10), dp(2), dp(10), dp(2));
+            edit.setOnClickListener(v -> editTemplateDialog(ti));
+            row.addView(edit);
+
+            final String sigStr = tpl.optString("sig");
+            TextView del = new TextView(this);
+            del.setText("删除");
+            del.setTextColor(0xFFB3261E);
+            del.setPadding(dp(4), dp(2), dp(4), dp(2));
+            del.setOnClickListener(v -> new AlertDialog.Builder(this)
+                    .setTitle("删除模板")
+                    .setMessage("确定删除这个模板吗？")
+                    .setPositiveButton("删除", (d, w) -> {
+                        JSONArray all = loadTemplates();
+                        JSONArray kept = new JSONArray();
+                        for (int k = 0; k < all.length(); k++) {
+                            JSONObject o = all.optJSONObject(k);
+                            if (o != null && !sigStr.equals(o.optString("sig"))) kept.put(o);
+                        }
+                        saveTemplates(kept);
+                        switchTab(2);
+                    })
+                    .setNegativeButton("取消", null)
+                    .show());
+            row.addView(del);
+            body.addView(row);
+        }
+        exist.setOnClickListener(v -> {
+            boolean open = body.getVisibility() == android.view.View.VISIBLE;
+            body.setVisibility(open ? android.view.View.GONE : android.view.View.VISIBLE);
+            exist.setText(open ? "已有模板  ▸" : "已有模板  ▾");
+        });
+        c.addView(body);
+
+        TextView add = new TextView(this);
+        add.setText("新建模板  +");
+        add.setTextColor(primary);
+        add.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        add.setPadding(0, dp(10), 0, 0);
+        add.setOnClickListener(v -> newTemplateDialog());
+        c.addView(add);
+        return c;
+    }
+
+    private LinearLayout buildTimerCard() {
+        LinearLayout c = card();
+        c.addView(title("定时", 16, textColor));
+
+        final boolean on = prefs.getBoolean("schedule", false);
+        final TextView st = new TextView(this);
+        st.setText(on ? "每天 12:30 / 18:00 / 23:00 / 次日 10:00 自动评课" : "未开启");
+        st.setTextColor(subColor);
+        st.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        st.setPadding(0, dp(6), 0, dp(6));
+        c.addView(st);
+
+        final TextView btn = primaryButton(on ? "停止定时" : "开启定时", v -> { });
+        btn.setOnClickListener(v -> {
+            boolean now = prefs.getBoolean("schedule", false);
+            if (now) {
+                disableSchedule();
+                switchTab(2);
+            } else {
+                if (!loggedIn) {
+                    Toast.makeText(this, "请先登录，再开启定时", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                setStatus("自检中…");
+                new Thread(() -> {
+                    final boolean alive = JwEngine.sessionAlive();
+                    runOnUiThread(() -> {
+                        if (!alive) {
+                            Toast.makeText(this, "自检失败：登录已失效，请重新登录", Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        enableSchedule();
+                        switchTab(2);
+                    });
+                }).start();
+            }
+        });
+        c.addView(btn);
+        return c;
+    }
+
+    private LinearLayout buildCheckCard() {
+        LinearLayout c = card();
+        c.addView(title("检查待评", 16, textColor));
+        statusView = new TextView(this);
+        statusView.setText(loggedIn ? "已登录：" + prefs.getString("acc", "") : "未登录");
+        statusView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        statusView.setTextColor(subColor);
+        statusView.setPadding(0, dp(6), 0, dp(6));
+        c.addView(statusView);
+        c.addView(primaryButton("检查待评", v -> { checkTasks(); loadKtpj(); }));
         return c;
     }
 
@@ -1460,6 +1784,7 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 }
+
 
 
 
