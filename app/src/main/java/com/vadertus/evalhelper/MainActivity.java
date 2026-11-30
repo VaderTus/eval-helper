@@ -288,16 +288,6 @@ public class MainActivity extends Activity {
         root.addView(sc, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        LinearLayout footer = new LinearLayout(this);
-        footer.setOrientation(LinearLayout.VERTICAL);
-        footer.setPadding(dp(20), dp(8), dp(20), dp(10));
-        footer.setBackgroundColor(bgColor);
-        submitButton = primaryButton("一键评完所选", v -> confirmSubmit());
-        submitButton.setEnabled(false);
-        footer.addView(submitButton);
-        root.addView(footer, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
         content.addView(root);
         renderList();
     }
@@ -323,6 +313,10 @@ public class MainActivity extends Activity {
         }
         if (kcpjStatus != null) {
             kcpjStatus.setText("待评 " + pending.size() + " · 已评 " + done.size() + " · 未结课 " + notyet.size());
+        }
+        if (submitButton != null) {
+            submitButton.setEnabled(!pending.isEmpty());
+            submitButton.setText(pending.isEmpty() ? "一键评完所选" : "一键评完所选（" + pending.size() + "）");
         }
 
         TextView ph = new TextView(this);
@@ -650,9 +644,22 @@ public class MainActivity extends Activity {
     private LinearLayout buildKcpjCard() {
         LinearLayout c = card();
         c.addView(title("课程评价", 16, textColor));
+        kcpjStatus = new TextView(this);
+        kcpjStatus.setText("点「检查待评」查看可以评的课程");
+        kcpjStatus.setTextColor(subColor);
+        kcpjStatus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        kcpjStatus.setPadding(0, dp(6), 0, dp(6));
+        c.addView(kcpjStatus);
         listBox = new LinearLayout(this);
         listBox.setOrientation(LinearLayout.VERTICAL);
         c.addView(listBox);
+        submitButton = primaryButton("一键评完所选", v -> confirmSubmit());
+        submitButton.setEnabled(false);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.topMargin = dp(10);
+        submitButton.setLayoutParams(slp);
+        c.addView(submitButton);
         return c;
     }
     private void buildTodayTab() {
@@ -1567,6 +1574,7 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 }
+
 
 
 
