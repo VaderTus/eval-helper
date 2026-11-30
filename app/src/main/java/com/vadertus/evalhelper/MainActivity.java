@@ -69,6 +69,7 @@ public class MainActivity extends Activity {
     private boolean loggedIn = false;
     private LinearLayout ktpjBox;
     private TextView ktpjStatus;
+    private TextView kcpjStatus;
     private boolean autoLogging = false;
     private long lastLoginAttempt = 0;
     private static java.lang.ref.WeakReference<MainActivity> CURRENT;
@@ -308,7 +309,9 @@ public class MainActivity extends Activity {
             TextView t = new TextView(this);
             t.setText("点「检查待评」加载");
             t.setTextColor(subColor);
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             listBox.addView(t);
+            if (kcpjStatus != null) kcpjStatus.setText("点「检查待评」查看可以评的课程");
             return;
         }
 
@@ -318,6 +321,9 @@ public class MainActivity extends Activity {
             else if ("done".equals(it.status)) done.add(it);
             else notyet.add(it);
         }
+        if (kcpjStatus != null) {
+            kcpjStatus.setText("待评 " + pending.size() + " · 已评 " + done.size() + " · 未结课 " + notyet.size());
+        }
 
         TextView ph = new TextView(this);
         ph.setText("待评 " + pending.size());
@@ -325,12 +331,18 @@ public class MainActivity extends Activity {
         ph.setTypeface(Typeface.DEFAULT_BOLD);
         ph.setPadding(0, dp(6), 0, dp(2));
         listBox.addView(ph);
+        if (pending.isEmpty()) {
+            TextView t = new TextView(this);
+            t.setText("没有待评的课程");
+            t.setTextColor(subColor);
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            listBox.addView(t);
+        }
         for (TaskItem it : pending) listBox.addView(rowOf(it));
 
         if (!notyet.isEmpty()) listBox.addView(groupToggle("未结课 " + notyet.size(), notyet));
         if (!done.isEmpty()) listBox.addView(groupToggle("已评 " + done.size(), done));
     }
-
     private LinearLayout groupToggle(String label, List<TaskItem> list) {
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
@@ -1556,6 +1568,7 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 }
+
 
 
 
