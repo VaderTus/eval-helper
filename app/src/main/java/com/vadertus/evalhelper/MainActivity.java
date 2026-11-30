@@ -497,12 +497,51 @@ public class MainActivity extends Activity {
         LinearLayout c = card();
         c.addView(title("随堂评", 16, textColor));
         TextView t = new TextView(this);
-        t.setText("暂无随堂评任务");
+        t.setText("今日待评的随堂评价，点下面按钮自动提交");
         t.setTextColor(subColor);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        t.setPadding(0, dp(6), 0, 0);
+        t.setPadding(0, dp(6), 0, dp(6));
         c.addView(t);
+        c.addView(primaryButton("一键评随堂", v -> runKtpj()));
         return c;
+    }
+
+    public void runKtpj() {
+        if (!loggedIn) {
+            Toast.makeText(this, "请先登录", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Toast.makeText(this, "正在提交随堂评…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            int ok = 0, fail = 0;
+            StringBuilder log = new StringBuilder();
+            try {
+                JSONArray rows = JwEngine.fetchKtpj(JwEngine.today());
+                java.util.Set<String> done = new java.util.HashSet<>();
+                String now = JwEngine.nowStamp();
+                for (int i = 0; i < rows.length(); i++) {
+                    JSONObject r = rows.optJSONObject(i);
+                    if (r == null) continue;
+                    if (!r.optString("pjdm").isEmpty()) continue;
+                    if (r.optString("jksj").compareTo(now) > 0) continue;
+                    String key = r.optString("ktpj");
+                    if (!done.add(key)) continue;
+                    String err = JwEngine.submitKtpj(r);
+                    if (err == null) ok++;
+                    else {
+                        fail++;
+                        log.append(r.optString("kcmc")).append("：").append(err).append("\n");
+                    }
+                }
+            } catch (Exception e) {
+                log.append(e.getMessage());
+            }
+            final int fok = ok, ffail = fail;
+            final String flog = log.toString();
+            runOnUiThread(() -> Toast.makeText(this,
+                    "随堂评：成功 " + fok + "，失败 " + ffail + (flog.isEmpty() ? "" : "\n" + flog),
+                    Toast.LENGTH_LONG).show());
+        }).start();
     }
 
     private LinearLayout buildKcpjCard() {
@@ -1425,6 +1464,7 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 }
+
 
 
 

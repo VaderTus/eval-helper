@@ -135,8 +135,9 @@ public class TodayTab {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(10);
         btn.setLayoutParams(lp);
-        btn.setOnClickListener(v -> android.widget.Toast.makeText(act,
-                "暂无随堂评任务，等有任务时这个按钮就能用", android.widget.Toast.LENGTH_LONG).show());
+        btn.setOnClickListener(v -> {
+            if (act instanceof MainActivity) ((MainActivity) act).runKtpj();
+        });
         page.addView(btn);
 
         page.addView(card(buildTodayCourses(week, weekRows)));
@@ -369,3 +370,4 @@ public class TodayTab {
         return new SimpleDateFormat("M月d日 HH:mm").format(new java.util.Date(t));
     }
 }
+

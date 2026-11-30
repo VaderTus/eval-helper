@@ -67,6 +67,11 @@ public class JwEngine {
         }
     }
 
+    public static String nowStamp() {
+        return new java.text.SimpleDateFormat("yyyy-MM-ddHH:mm:ss", java.util.Locale.US)
+                .format(new java.util.Date());
+    }
+
     public static String today() {
         Calendar c = Calendar.getInstance();
         return String.format("%04d-%02d-%02d", c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH));
@@ -379,5 +384,114 @@ public class JwEngine {
         } catch (Exception e) { }
         return startSection(r);
     }
+
+    // ---------------- 随堂评 ----------------
+
+    public static JSONArray fetchKtpj(String date) throws Exception {
+        JSONObject j = new JSONObject(request("/new/student/ktpj/xsktpjData", "jsrq=" + date));
+        JSONArray rows = j.optJSONArray("rows");
+        return rows != null ? rows : new JSONArray();
+    }
+
+    private static String between(String s, String a, String b) {
+        int i = s.indexOf(a);
+        if (i < 0) return "";
+        i += a.length();
+        int j = s.indexOf(b, i);
+        if (j < 0) return "";
+        return s.substring(i, j);
+    }
+
+    /** 提交一条随堂评（四星满分），返回 null 表示成功，否则是错误信息 */
+    public static String submitKtpj(JSONObject row) {
+        try {
+            String teadm = row.optString("teadm");
+            String dgksdm = row.optString("dgksdm");
+            String ktpj = row.optString("ktpj");
+            String path = "/new/student/ktpj/showXsktpjwj.page?pjlxdm=6&teadm=" + teadm
+                    + "&dgksdm=" + dgksdm + "&wjdm=" + ktpj;
+            String html = request(path, null);
+            if (html == null || html.length() < 500) return "表单为空";
+
+            String xnxqdm = between(html, "xnxqdm:'", "'");
+            String teabh = between(html, "teabh:'", "'");
+            String teaxm = between(html, "teaxm:'", "'");
+            String kcrwdm = between(html, "kcrwdm:'", "'");
+            String kcptdm = between(html, "kcptdm:'", "'");
+            String kcdm = between(html, "kcdm:'", "'");
+            String jxhjdm = between(html, "jxhjdm:'", "'");
+
+            StringBuilder dt = new StringBuilder("[");
+            double total = 0;
+            int cnt = 0;
+            int idx = 0;
+            while (true) {
+                int s = html.indexOf("<div class=\"question\"", idx);
+                if (s < 0) break;
+                int e = html.indexOf("<div class=\"question\"", s + 10);
+                String chunk = e > 0 ? html.substring(s, e) : html.substring(s);
+                idx = e > 0 ? e : html.length();
+
+                String txdm = between(chunk, "data-txdm=\"", "\"");
+                String zbdm = between(chunk, "data-zbdm=\"", "\"");
+                String fzStr = between(chunk, "data-fz=\"", "\"");
+                String wtxm = between(chunk, "data-wtxm='", "'");
+                String h3 = between(chunk, "<h3>", "</h3>");
+                h3 = h3.replaceAll("<[^>]+>", "").replace("&nbsp;", " ").trim();
+
+                if (!"5".equals(txdm) || wtxm.isEmpty()) continue;
+                JSONArray opts = new JSONArray(wtxm);
+                if (opts.length() == 0) continue;
+                JSONObject best = opts.optJSONObject(opts.length() - 1);
+                double fz = 0;
+                try { fz = Double.parseDouble(fzStr.trim()); } catch (Exception ex) { }
+                total += fz;
+                if (cnt > 0) dt.append(",");
+                dt.append("{\"txdm\":\"5\",")
+                  .append("\"zbdm\":\"").append(zbdm).append("\",")
+                  .append("\"zbmc\":").append(JSONObject.quote(h3)).append(",")
+                  .append("\"zbxmdm\":\"").append(best.optString("zbxmdm")).append("\",")
+                  .append("\"fz\":").append(fz).append(",")
+                  .append("\"dtjg\":\"★★★★★\"}");
+                cnt++;
+            }
+            dt.append("]");
+            if (cnt == 0) return "没有解析到题目";
+
+            StringBuilder body = new StringBuilder();
+            body.append("xnxqdm=").append(enc(xnxqdm));
+            body.append("&pjlxdm=6");
+            body.append("&teadm=").append(enc(teadm));
+            body.append("&teabh=").append(enc(teabh));
+            body.append("&teaxm=").append(enc(teaxm));
+            body.append("&wjdm=");
+            body.append("&kcrwdm=").append(enc(kcrwdm));
+            body.append("&kcptdm=").append(enc(kcptdm));
+            body.append("&kcdm=").append(enc(kcdm));
+            body.append("&dgksdm=").append(enc(dgksdm));
+            body.append("&jxhjdm=").append(enc(jxhjdm));
+            body.append("&wtpf=").append(String.format(java.util.Locale.US, "%.2f", total));
+            body.append("&pfsm=");
+            body.append("&dt=").append(enc(dt.toString()));
+
+            String res = request("/new/student/ktpj/savePj", body.toString());
+            if (res == null || res.isEmpty()) return "无返回";
+            JSONObject j = new JSONObject(res);
+            int code = j.optInt("code", -1);
+            if (code == 0 || code == 200) return null;
+            return res.length() > 120 ? res.substring(0, 120) : res;
+        } catch (Exception e) {
+            return String.valueOf(e.getMessage());
+        }
+    }
+
+    private static String enc(String s) {
+        try {
+            return java.net.URLEncoder.encode(s == null ? "" : s, "UTF-8");
+        } catch (Exception e) {
+            return "";
+        }
+    }
 }
+
 
