@@ -1029,20 +1029,19 @@ public class MainActivity extends Activity {
     }
 
     private void doUpdate(UpdateManager.Info info) {
-        long id = UpdateManager.download(this, info.apkUrl);
-        if (id < 0) {
-            Toast.makeText(this, "下载失败", Toast.LENGTH_LONG).show();
-            return;
-        }
         Toast.makeText(this, "开始下载…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
-            boolean ok = UpdateManager.waitAndInstall(this, id, 10 * 60 * 1000L);
-            if (!ok) {
-                runOnUiThread(() -> Toast.makeText(this, "下载失败或超时", Toast.LENGTH_LONG).show());
+            java.util.List<String> urls = UpdateManager.candidates(info);
+            for (String url : urls) {
+                long id = UpdateManager.download(this, url);
+                if (id < 0) continue;
+                if (UpdateManager.waitAndInstall(this, id, 120000L)) return;
             }
+            runOnUiThread(() -> Toast.makeText(this,
+                    "所有下载源都失败了，用固定链接手动下：\nhttps://github.com/VaderTus/eval-helper/releases/latest",
+                    Toast.LENGTH_LONG).show());
         }).start();
     }
-
     private void runSelfCheck() {
         setStatus("自检中…");
         new Thread(() -> {
@@ -1568,6 +1567,7 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 }
+
 
 
 

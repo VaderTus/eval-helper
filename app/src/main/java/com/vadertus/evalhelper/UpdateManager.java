@@ -15,6 +15,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 应用内更新：查 GitHub 最新 Release → 下载 → 拉起安装。
@@ -33,9 +35,21 @@ public class UpdateManager {
     }
 
     public static Info check() {
-        Info viaChannel = checkChannel();
-        if (viaChannel != null) return viaChannel;
-        return checkApi();
+        Info viaApi = checkApi();
+        if (viaApi != null && viaApi.code > 0) return viaApi;
+        return checkChannel();
+    }
+
+    /** 依次尝试的下载源 */
+    public static List<String> candidates(Info info) {
+        List<String> urls = new ArrayList<>();
+        if (info.apkUrl != null && !info.apkUrl.isEmpty()) urls.add(info.apkUrl);
+        if (info.tag != null && !info.tag.isEmpty()) {
+            urls.add("https://github.com/VaderTus/eval-helper/releases/download/" + info.tag + "/smuhelper.apk");
+            urls.add("https://ghproxy.net/https://github.com/VaderTus/eval-helper/releases/download/" + info.tag + "/smuhelper.apk");
+        }
+        urls.add("https://cdn.jsdelivr.net/gh/VaderTus/eval-helper@main/docs/apk/smuhelper.apk");
+        return urls;
     }
 
     private static Info checkChannel() {
@@ -157,5 +171,6 @@ public class UpdateManager {
         return false;
     }
 }
+
 
 
