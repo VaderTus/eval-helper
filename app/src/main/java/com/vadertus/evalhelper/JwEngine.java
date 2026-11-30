@@ -459,20 +459,20 @@ public class JwEngine {
             if (cnt == 0) return "没有解析到题目";
 
             StringBuilder body = new StringBuilder();
-            body.append("xnxqdm=").append(enc(xnxqdm));
+            body.append("xnxqdm=").append(urlEnc(xnxqdm));
             body.append("&pjlxdm=6");
-            body.append("&teadm=").append(enc(teadm));
-            body.append("&teabh=").append(enc(teabh));
-            body.append("&teaxm=").append(enc(teaxm));
+            body.append("&teadm=").append(urlEnc(teadm));
+            body.append("&teabh=").append(urlEnc(teabh));
+            body.append("&teaxm=").append(urlEnc(teaxm));
             body.append("&wjdm=");
-            body.append("&kcrwdm=").append(enc(kcrwdm));
-            body.append("&kcptdm=").append(enc(kcptdm));
-            body.append("&kcdm=").append(enc(kcdm));
-            body.append("&dgksdm=").append(enc(dgksdm));
-            body.append("&jxhjdm=").append(enc(jxhjdm));
+            body.append("&kcrwdm=").append(urlEnc(kcrwdm));
+            body.append("&kcptdm=").append(urlEnc(kcptdm));
+            body.append("&kcdm=").append(urlEnc(kcdm));
+            body.append("&dgksdm=").append(urlEnc(dgksdm));
+            body.append("&jxhjdm=").append(urlEnc(jxhjdm));
             body.append("&wtpf=").append(String.format(java.util.Locale.US, "%.2f", total));
             body.append("&pfsm=");
-            body.append("&dt=").append(enc(dt.toString()));
+            body.append("&dt=").append(urlEnc(dt.toString()));
 
             String res = request("/new/student/ktpj/savePj", body.toString());
             if (res == null || res.isEmpty()) return "无返回";
@@ -485,7 +485,7 @@ public class JwEngine {
         }
     }
 
-    private static String enc(String s) {
+    private static String urlEnc(String s) {
         try {
             return java.net.URLEncoder.encode(s == null ? "" : s, "UTF-8");
         } catch (Exception e) {
@@ -493,5 +493,6 @@ public class JwEngine {
         }
     }
 }
+
 
 
