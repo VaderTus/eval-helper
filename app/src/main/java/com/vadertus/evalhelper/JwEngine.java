@@ -507,7 +507,7 @@ public class JwEngine {
             body.append("&teadm=").append(urlEnc(teadm));
             body.append("&teabh=").append(urlEnc(teabh));
             body.append("&teaxm=").append(urlEnc(teaxm));
-            body.append("&wjdm=");
+            body.append("&wjdm=").append(urlEnc(ktpj));
             body.append("&kcrwdm=").append(urlEnc(kcrwdm));
             body.append("&kcptdm=").append(urlEnc(kcptdm));
             body.append("&kcdm=").append(urlEnc(kcdm));
@@ -536,6 +536,7 @@ public class JwEngine {
         }
     }
 }
+
 
 
 
