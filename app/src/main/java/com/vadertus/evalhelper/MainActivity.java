@@ -1079,7 +1079,7 @@ public class MainActivity extends Activity {
             for (String url : urls) {
                 long id = UpdateManager.download(this, url);
                 if (id < 0) continue;
-                if (UpdateManager.waitAndInstall(this, id, 120000L)) return;
+                if (UpdateManager.waitAndInstall(this, id, 40000L)) return;
             }
             runOnUiThread(() -> Toast.makeText(this,
                     "所有下载源都失败了，用固定链接手动下：\nhttps://github.com/VaderTus/eval-helper/releases/latest",
@@ -1611,6 +1611,7 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 }
+
 
 
 

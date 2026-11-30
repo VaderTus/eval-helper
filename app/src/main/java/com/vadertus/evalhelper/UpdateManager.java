@@ -6,7 +6,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Environment;
-import android.webkit.URLUtil;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -19,13 +18,29 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 应用内更新：查 GitHub 最新 Release → 下载 → 拉起安装。
+ * 应用内更新：多源探测 + 多源下载。
+ * 国内网络下 jsDelivr 主域常被污染，这里依次尝试多个入口。
  */
 public class UpdateManager {
 
     public static final String API = "https://api.github.com/repos/VaderTus/eval-helper/releases/latest";
-    /** 国内可用：jsDelivr 上的版本文件（不依赖 GitHub 直连） */
-    public static final String CHANNEL = "https://cdn.jsdelivr.net/gh/VaderTus/eval-helper@main/docs/version.json";
+
+    /** jsDelivr 各入口（gh 前缀指向仓库 docs 目录） */
+    private static final String[] JSD = {
+            "https://jsd.onmicrosoft.cn/gh/VaderTus/eval-helper@main/docs",
+            "https://jsd.cdn.zzko.cn/gh/VaderTus/eval-helper@main/docs",
+            "https://fastly.jsdelivr.net/gh/VaderTus/eval-helper@main/docs",
+            "https://testingcf.jsdelivr.net/gh/VaderTus/eval-helper@main/docs",
+            "https://gcore.jsdelivr.net/gh/VaderTus/eval-helper@main/docs",
+            "https://cdn.jsdelivr.net/gh/VaderTus/eval-helper@main/docs"
+    };
+
+    /** GitHub 代理镜像（前面拼上完整 github 地址） */
+    private static final String[] GH_MIRRORS = {
+            "https://ghfast.top/",
+            "https://gh-proxy.com/",
+            "https://ghproxy.net/"
+    };
 
     public static class Info {
         public int code;
@@ -34,73 +49,57 @@ public class UpdateManager {
         public String notes;
     }
 
-    public static Info check() {
-        Info viaApi = checkApi();
-        if (viaApi != null && viaApi.code > 0) return viaApi;
-        return checkChannel();
-    }
-
-    /** 依次尝试的下载源 */
-    public static List<String> candidates(Info info) {
-        List<String> urls = new ArrayList<>();
-        if (info.apkUrl != null && !info.apkUrl.isEmpty()) urls.add(info.apkUrl);
-        if (info.tag != null && !info.tag.isEmpty()) {
-            urls.add("https://github.com/VaderTus/eval-helper/releases/download/" + info.tag + "/smuhelper.apk");
-            urls.add("https://ghproxy.net/https://github.com/VaderTus/eval-helper/releases/download/" + info.tag + "/smuhelper.apk");
-        }
-        urls.add("https://cdn.jsdelivr.net/gh/VaderTus/eval-helper@main/docs/apk/smuhelper.apk");
-        return urls;
-    }
-
-    private static Info checkChannel() {
+    private static String fetch(String url, int connectMs, int readMs) {
         try {
-            HttpURLConnection conn = (HttpURLConnection) new URL(CHANNEL + "?t=" + (System.currentTimeMillis() / 3600000L)).openConnection();
-            conn.setConnectTimeout(8000);
-            conn.setReadTimeout(12000);
+            HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+            conn.setConnectTimeout(connectMs);
+            conn.setReadTimeout(readMs);
             conn.setRequestProperty("User-Agent", "smuhelper");
             InputStream is = conn.getInputStream();
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
             byte[] buf = new byte[4096];
             int n;
             while ((n = is.read(buf)) > 0) bos.write(buf, 0, n);
-            JSONObject j = new JSONObject(bos.toString("UTF-8"));
-            Info info = new Info();
-            info.code = j.optInt("versionCode", 0);
-            info.tag = j.optString("versionName", "");
-            info.apkUrl = j.optString("url", "");
-            info.notes = "";
-            if (info.code <= 0 || info.apkUrl.isEmpty()) return null;
-            return info;
+            return bos.toString("UTF-8");
         } catch (Exception e) {
             return null;
         }
     }
 
-    private static Info checkApi() {
-        try {
-            HttpURLConnection conn = (HttpURLConnection) new URL(API).openConnection();
-            conn.setConnectTimeout(12000);
-            conn.setReadTimeout(20000);
-            conn.setRequestProperty("Accept", "application/vnd.github+json");
-            conn.setRequestProperty("User-Agent", "eval-helper");
-            InputStream is = conn.getInputStream();
-            ByteArrayOutputStream bos = new ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = is.read(buf)) > 0) bos.write(buf, 0, n);
-            JSONObject j = new JSONObject(bos.toString("UTF-8"));
+    public static Info check() {
+        String stamp = String.valueOf(System.currentTimeMillis() / 600000L);
+        for (String host : JSD) {
+            String txt = fetch(host + "/version.json?t=" + stamp, 6000, 10000);
+            if (txt == null) continue;
+            try {
+                JSONObject j = new JSONObject(txt);
+                int code = j.optInt("versionCode", 0);
+                if (code <= 0) continue;
+                Info info = new Info();
+                info.code = code;
+                info.tag = j.optString("versionName", "");
+                info.apkUrl = host + "/apk/smuhelper.apk?v=" + code;
+                info.notes = "";
+                return info;
+            } catch (Exception e) { }
+        }
+        return checkApi();
+    }
 
+    private static Info checkApi() {
+        String txt = fetch(API, 8000, 15000);
+        if (txt == null) return null;
+        try {
+            JSONObject j = new JSONObject(txt);
             Info info = new Info();
             info.tag = j.optString("tag_name", "");
             info.notes = j.optString("body", "");
             int lastDot = info.tag.lastIndexOf('.');
             info.code = lastDot >= 0 ? Integer.parseInt(info.tag.substring(lastDot + 1).trim()) : 0;
-
             JSONArray assets = j.optJSONArray("assets");
             for (int i = 0; assets != null && i < assets.length(); i++) {
                 JSONObject a = assets.getJSONObject(i);
-                String name = a.optString("name", "");
-                if (name.endsWith(".apk")) {
+                if (a.optString("name", "").endsWith(".apk")) {
                     info.apkUrl = a.optString("browser_download_url", "");
                     break;
                 }
@@ -120,15 +119,30 @@ public class UpdateManager {
         }
     }
 
+    /** 依次尝试的下载地址：jsDelivr 多入口 → GitHub 直连 → GitHub 镜像 */
+    public static List<String> candidates(Info info) {
+        List<String> urls = new ArrayList<>();
+        for (String host : JSD) {
+            urls.add(host + "/apk/smuhelper.apk?v=" + info.code);
+        }
+        if (info.apkUrl != null && !info.apkUrl.isEmpty()) urls.add(info.apkUrl);
+        if (info.tag != null && !info.tag.isEmpty()) {
+            String gh = "https://github.com/VaderTus/eval-helper/releases/download/" + info.tag + "/smuhelper.apk";
+            if (!urls.contains(gh)) urls.add(gh);
+            for (String m : GH_MIRRORS) urls.add(m + gh);
+        }
+        return urls;
+    }
+
     /** 用系统下载管理器下载，返回 downloadId */
     public static long download(Activity a, String url) {
         DownloadManager dm = (DownloadManager) a.getSystemService(Context.DOWNLOAD_SERVICE);
         if (dm == null) return -1;
         DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
-        req.setTitle("eval-helper.apk");
-        req.setDescription("评课助手新版本");
+        req.setTitle("smuhelper.apk");
+        req.setDescription("SMUhelper 新版本");
         req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-        req.setDestinationInExternalFilesDir(a, Environment.DIRECTORY_DOWNLOADS, "eval-helper.apk");
+        req.setDestinationInExternalFilesDir(a, Environment.DIRECTORY_DOWNLOADS, "smuhelper.apk");
         req.setMimeType("application/vnd.android.package-archive");
         try {
             return dm.enqueue(req);
@@ -171,6 +185,3 @@ public class UpdateManager {
         return false;
     }
 }
-
-
-
