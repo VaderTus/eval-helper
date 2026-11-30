@@ -482,6 +482,33 @@ public class JwEngine {
                 String h3 = between(chunk, "<h3>", "</h3>");
                 h3 = h3.replaceAll("<[^>]+>", "").replace("&nbsp;", " ").trim();
 
+                if ("1".equals(txdm)) {
+                    java.util.regex.Matcher m = java.util.regex.Pattern
+                            .compile("<input[^>]*type=\"radio\"[^>]*>").matcher(chunk);
+                    String val = "", mc = "", fzS = "0";
+                    while (m.find()) {
+                        String tag = m.group();
+                        String v = between(tag, "value=\"", "\"");
+                        String c2 = between(tag, "data-mc=\"", "\"");
+                        String f2 = between(tag, "data-fz=\"", "\"");
+                        if (val.isEmpty()) { val = v; mc = c2; fzS = f2; }
+                        if ("否".equals(c2)) { val = v; mc = c2; fzS = f2; break; }
+                    }
+                    if (!val.isEmpty()) {
+                        double fz = 0;
+                        try { fz = Double.parseDouble(fzS.trim()); } catch (Exception ex) { }
+                        total += fz;
+                        if (cnt > 0) dt.append(",");
+                        dt.append("{\"txdm\":\"1\",")
+                          .append("\"zbdm\":\"").append(zbdm).append("\",")
+                          .append("\"zbmc\":").append(JSONObject.quote(h3)).append(",")
+                          .append("\"zbxmdm\":\"").append(val).append("\",")
+                          .append("\"fz\":").append(fz).append(",")
+                          .append("\"dtjg\":").append(JSONObject.quote(mc)).append("}");
+                        cnt++;
+                    }
+                    continue;
+                }
                 if (!"5".equals(txdm) || wtxm.isEmpty()) continue;
                 JSONArray opts = new JSONArray(wtxm);
                 if (opts.length() == 0) continue;
