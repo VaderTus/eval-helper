@@ -50,6 +50,10 @@ public class BatchRunner {
         if (fail > 0) sb.append("，失败 ").append(fail).append(" 门");
         if (none > 0) sb.append("，缺模板 ").append(none).append(" 门");
         if (ok + fail + none == 0) sb.append("，今天没有可评的课");
+        try {
+            sb.append("；").append(JwEngine.runKtpjAuto(3));
+        } catch (Exception e) { }
         return sb.toString();
     }
 }
+

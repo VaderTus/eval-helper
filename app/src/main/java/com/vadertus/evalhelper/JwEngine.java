@@ -393,6 +393,49 @@ public class JwEngine {
         return rows != null ? rows : new JSONArray();
     }
 
+    /** 取最近 backDays 天（含今天）的随堂评任务 */
+    public static JSONArray fetchKtpjRange(int backDays) {
+        JSONArray all = new JSONArray();
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US);
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        for (int i = 0; i <= backDays; i++) {
+            try {
+                JSONArray rows = fetchKtpj(f.format(c.getTime()));
+                for (int k = 0; k < rows.length(); k++) all.put(rows.getJSONObject(k));
+            } catch (Exception e) { }
+            c.add(java.util.Calendar.DAY_OF_MONTH, -1);
+        }
+        return all;
+    }
+
+    /** 自动评随堂：返回一句话总结 */
+    public static String runKtpjAuto(int backDays) {
+        int ok = 0, fail = 0;
+        StringBuilder log = new StringBuilder();
+        try {
+            JSONArray rows = fetchKtpjRange(backDays);
+            java.util.Set<String> done = new java.util.HashSet<>();
+            String now = nowStamp();
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject r = rows.optJSONObject(i);
+                if (r == null) continue;
+                if (!r.optString("pjdm").isEmpty()) continue;
+                if (r.optString("jksj").compareTo(now) > 0) continue;
+                String key = r.optString("ktpj");
+                if (!done.add(key)) continue;
+                String err = submitKtpj(r);
+                if (err == null) ok++;
+                else {
+                    fail++;
+                    if (log.length() < 160) log.append(r.optString("kcmc")).append(":").append(err).append(" ");
+                }
+            }
+        } catch (Exception e) {
+            log.append(e.getMessage());
+        }
+        return "随堂评 成功 " + ok + "，失败 " + fail + (log.length() == 0 ? "" : "（" + log + "）");
+    }
+
     private static String between(String s, String a, String b) {
         int i = s.indexOf(a);
         if (i < 0) return "";
@@ -493,6 +536,7 @@ public class JwEngine {
         }
     }
 }
+
 
 
 
