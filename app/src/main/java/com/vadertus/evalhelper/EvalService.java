@@ -32,7 +32,7 @@ public class EvalService extends Service {
             public void run() {
                 new Thread(() -> {
                     if (!JwEngine.cookie().isEmpty() && !JwEngine.sessionAlive()) {
-                        postNotification("登录已失效", "打开 App 重新登录一次", true);
+                        MainActivity.requestAutoLogin();
                     }
                 }).start();
                 handler.postDelayed(this, 10 * 60 * 1000L);
@@ -51,11 +51,30 @@ public class EvalService extends Service {
 
     private void runEvaluation() {
         try {
+            if (!ensureLoggedIn(90000L)) {
+                postNotification("定时评课跳过", "登录失效，自动登录没成功，打开 App 看看", true);
+                return;
+            }
             String summary = BatchRunner.runPending(this);
             postNotification("定时评课完成", summary, true);
         } catch (Exception e) {
             postNotification("定时评课失败", String.valueOf(e.getMessage()), true);
         }
+    }
+
+    private boolean ensureLoggedIn(long timeoutMs) {
+        if (JwEngine.sessionAlive()) return true;
+        MainActivity.requestAutoLogin();
+        long end = System.currentTimeMillis() + timeoutMs;
+        while (System.currentTimeMillis() < end) {
+            try {
+                Thread.sleep(3000);
+            } catch (InterruptedException e) {
+                return JwEngine.sessionAlive();
+            }
+            if (JwEngine.sessionAlive()) return true;
+        }
+        return false;
     }
 
     private void createChannel() {
@@ -109,6 +128,7 @@ public class EvalService extends Service {
         super.onDestroy();
     }
 }
+
 
 
 

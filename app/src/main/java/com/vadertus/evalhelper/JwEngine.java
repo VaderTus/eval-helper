@@ -421,7 +421,7 @@ public class JwEngine {
                 if (r == null) continue;
                 if (!r.optString("pjdm").isEmpty()) continue;
                 if (r.optString("jksj").compareTo(now) > 0) continue;
-                String key = r.optString("ktpj");
+                String key = r.optString("ktpj") + "|" + r.optString("teadm") + "|" + r.optString("dgksdm");
                 if (!done.add(key)) continue;
                 String err = submitKtpj(r);
                 if (err == null) ok++;
@@ -536,6 +536,7 @@ public class JwEngine {
         }
     }
 }
+
 
 
 

@@ -67,6 +67,22 @@ public class MainActivity extends Activity {
     private boolean loginRequested = false;
     private boolean injected = false;
     private boolean loggedIn = false;
+    private boolean autoLogging = false;
+    private long lastLoginAttempt = 0;
+    private static java.lang.ref.WeakReference<MainActivity> CURRENT;
+
+    public static void requestAutoLogin() {
+        MainActivity a = CURRENT != null ? CURRENT.get() : null;
+        if (a != null) a.runOnUiThread(a::attemptAutoLogin);
+    }
+
+    private void attemptAutoLogin() {
+        if (loggedIn || autoLogging) return;
+        if (System.currentTimeMillis() - lastLoginAttempt < 30 * 60 * 1000L) return;
+        lastLoginAttempt = System.currentTimeMillis();
+        autoLogging = true;
+        startLogin();
+    }
 
     private final List<TaskItem> items = new ArrayList<>();
     private int currentTab = 0;
@@ -75,6 +91,12 @@ public class MainActivity extends Activity {
         String kcmc, kcbh, kcrwdm, wjdm, xnxqdm, jksj, status, sig;
         JSONArray meta;
         CheckBox box;
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        CURRENT = new java.lang.ref.WeakReference<>(this);
     }
 
     @Override
@@ -776,6 +798,7 @@ public class MainActivity extends Activity {
     private void setLoggedIn(boolean v) {
         runOnUiThread(() -> {
             loggedIn = v;
+            autoLogging = false;
             if (statusView != null) statusView.setText(v ? "已登录：" + prefs.getString("acc", "") : "未登录");
             if (currentTab == 0 || currentTab == 3) switchTab(currentTab);
         });
@@ -1437,6 +1460,7 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 }
+
 
 
 
