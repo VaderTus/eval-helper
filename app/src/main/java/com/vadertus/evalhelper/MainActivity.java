@@ -92,6 +92,7 @@ public class MainActivity extends Activity {
 
     static class TaskItem {
         String kcmc, kcbh, kcrwdm, wjdm, xnxqdm, jksj, status, sig;
+        boolean checked = false;
         JSONArray meta;
         CheckBox box;
     }
@@ -280,7 +281,6 @@ public class MainActivity extends Activity {
 
         box.addView(buildTemplateCard());
         box.addView(buildTimerCard());
-        box.addView(buildCheckCard());
         box.addView(buildKtpjCard());
         box.addView(buildKcpjCard());
 
@@ -653,6 +653,7 @@ public class MainActivity extends Activity {
         listBox = new LinearLayout(this);
         listBox.setOrientation(LinearLayout.VERTICAL);
         c.addView(listBox);
+        c.addView(primaryButton("检查待评", v -> checkTasks()));
         submitButton = primaryButton("一键评完所选", v -> confirmSubmit());
         submitButton.setEnabled(false);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
@@ -946,8 +947,44 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "请先登录", Toast.LENGTH_SHORT).show();
             return;
         }
-        setStatus("正在检查待评…");
-        injectAsset("check_tasks.js");
+        if (kcpjStatus != null) kcpjStatus.setText("检查中…");
+        if (listBox != null) {
+            listBox.removeAllViews();
+            TextView t = new TextView(this);
+            t.setText("检查中…");
+            t.setTextColor(subColor);
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            listBox.addView(t);
+        }
+        new Thread(() -> {
+            try {
+                JSONArray arr = JwEngine.fetchTasks();
+                runOnUiThread(() -> {
+                    items.clear();
+                    for (int i = 0; i < arr.length(); i++) {
+                        JSONObject r = arr.optJSONObject(i);
+                        if (r == null) continue;
+                        TaskItem t = new TaskItem();
+                        t.kcmc = r.optString("kcmc");
+                        t.kcbh = r.optString("kcbh");
+                        t.kcrwdm = r.optString("kcrwdm");
+                        t.wjdm = r.optString("wjdm");
+                        t.xnxqdm = r.optString("xnxqdm");
+                        t.jksj = r.optString("jksj");
+                        t.status = r.optString("status");
+                        t.sig = r.optString("sig", "");
+                        t.meta = r.optJSONArray("meta");
+                        items.add(t);
+                    }
+                    renderList();
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    if (kcpjStatus != null) kcpjStatus.setText("检查失败：" + e.getMessage());
+                    Toast.makeText(this, "检查失败：" + e.getMessage(), Toast.LENGTH_LONG).show();
+                });
+            }
+        }).start();
     }
 
     private JSONArray loadTemplates() {
@@ -1376,7 +1413,7 @@ public class MainActivity extends Activity {
         JSONArray tasks = new JSONArray();
         StringBuilder missing = new StringBuilder();
         for (TaskItem t : items) {
-            if (t.box == null || !t.box.isChecked() || !"pending".equals(t.status)) continue;
+            if (!t.checked || !"pending".equals(t.status)) continue;
             JSONObject tpl = findTemplate(t.sig);
             if (tpl == null) { missing.append(t.kcmc).append(" "); continue; }
             try {
@@ -1574,6 +1611,7 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 }
+
 
 
 
