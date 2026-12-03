@@ -307,7 +307,7 @@ public class MainActivity extends Activity {
 
         List<TaskItem> pending = new ArrayList<>(), notyet = new ArrayList<>(), done = new ArrayList<>();
         for (TaskItem it : items) {
-            if ("pending".equals(it.status)) pending.add(it);
+            if ("pending".equals(it.status) || "open".equals(it.status)) pending.add(it);
             else if ("done".equals(it.status)) done.add(it);
             else notyet.add(it);
         }
@@ -372,12 +372,15 @@ public class MainActivity extends Activity {
         sub.setTextColor(subColor);
         sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         row.addView(sub);
-        if ("pending".equals(it.status)) {
+        if ("pending".equals(it.status) || "open".equals(it.status)) {
             CheckBox cb = new CheckBox(this);
-            cb.setText("评这门");
             boolean hasTpl = it.sig == null || it.sig.isEmpty() || findTemplate(it.sig) != null;
-            cb.setChecked(hasTpl);
+            String tag = "open".equals(it.status) ? "（未结课）" : "";
+            cb.setText((hasTpl ? "评这门" : "评这门（缺模板）") + tag);
+            cb.setChecked(it.checked || hasTpl);
+            it.checked = cb.isChecked();
             cb.setTextColor(textColor);
+            cb.setOnCheckedChangeListener((btn, on) -> it.checked = on);
             it.box = cb;
             row.addView(cb);
         }
@@ -1413,7 +1416,8 @@ public class MainActivity extends Activity {
         JSONArray tasks = new JSONArray();
         StringBuilder missing = new StringBuilder();
         for (TaskItem t : items) {
-            if (!t.checked || !"pending".equals(t.status)) continue;
+            if (!t.checked) continue;
+            if (!"pending".equals(t.status) && !"open".equals(t.status)) continue;
             JSONObject tpl = findTemplate(t.sig);
             if (tpl == null) { missing.append(t.kcmc).append(" "); continue; }
             try {
@@ -1611,6 +1615,7 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 }
+
 
 
 

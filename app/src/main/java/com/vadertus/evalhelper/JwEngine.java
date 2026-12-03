@@ -95,7 +95,7 @@ public class JwEngine {
         for (int i = 0; rows != null && i < rows.length(); i++) {
             JSONObject r = rows.getJSONObject(i);
             long t = parseTime(r.optString("jksj"));
-            String status = r.optString("pjdm").isEmpty() ? (t > 0 && t <= now ? "pending" : "notyet") : "done";
+            String status = r.optString("pjdm").isEmpty() ? (t > 0 && t <= now ? "pending" : "open") : "done";
             JSONObject o = new JSONObject();
             o.put("kcmc", r.optString("kcmc"));
             o.put("kcrwdm", r.optString("kcrwdm"));
@@ -563,6 +563,7 @@ public class JwEngine {
         }
     }
 }
+
 
 
 
