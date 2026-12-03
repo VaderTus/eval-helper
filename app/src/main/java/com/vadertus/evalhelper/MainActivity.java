@@ -70,6 +70,27 @@ public class MainActivity extends Activity {
     private LinearLayout ktpjBox;
     private TextView ktpjStatus;
     private TextView kcpjStatus;
+    private TextView statusBar;
+    private final android.os.Handler statusHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private int loginTicks = 0;
+    private final Runnable loginWatchdog = new Runnable() {
+        @Override
+        public void run() {
+            if (!loginRequested || loggedIn) return;
+            loginTicks++;
+            if (loginTicks == 1) {
+                setStatus("正在解验证码，可能要几秒…");
+            } else if (loginTicks == 2) {
+                setStatus("登录比平时慢，还在等…");
+            } else {
+                setStatus("登录超时了，可以再点一次登录");
+                loginRequested = false;
+                return;
+            }
+            statusHandler.postDelayed(this, 15000);
+        }
+    };
+    private final Runnable hideStatus = () -> { if (statusBar != null) statusBar.setVisibility(android.view.View.GONE); };
     private boolean autoLogging = false;
     private long lastLoginAttempt = 0;
     private static java.lang.ref.WeakReference<MainActivity> CURRENT;
@@ -149,6 +170,15 @@ public class MainActivity extends Activity {
         shell.addView(content, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
+        statusBar = new TextView(this);
+        statusBar.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        statusBar.setTextColor(subColor);
+        statusBar.setBackgroundColor(cardColor);
+        statusBar.setPadding(dp(14), dp(6), dp(14), dp(6));
+        statusBar.setVisibility(android.view.View.GONE);
+        shell.addView(statusBar, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         LinearLayout nav = new LinearLayout(this);
         nav.setOrientation(LinearLayout.HORIZONTAL);
         nav.setBackgroundColor(cardColor);
@@ -181,6 +211,18 @@ public class MainActivity extends Activity {
             navIcons.add(iv);
             navLabels.add(t);
 
+            item.setOnTouchListener((v, e) -> {
+                switch (e.getActionMasked()) {
+                    case android.view.MotionEvent.ACTION_DOWN:
+                        v.setAlpha(0.55f);
+                        break;
+                    case android.view.MotionEvent.ACTION_UP:
+                    case android.view.MotionEvent.ACTION_CANCEL:
+                        v.setAlpha(1f);
+                        break;
+                }
+                return false;
+            });
             item.setOnClickListener(v -> { if (idx != currentTab) switchTab(idx); });
             nav.addView(item, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
@@ -240,7 +282,22 @@ public class MainActivity extends Activity {
         b.setTextColor(primary);
         b.setGravity(Gravity.CENTER);
         b.setPadding(dp(12), dp(12), dp(12), dp(12));
-        b.setBackground(round(Themes.mix(cardColor, primary, 0.12f), 12, 0));
+        android.graphics.drawable.GradientDrawable fill =
+                round(Themes.mix(cardColor, primary, 0.12f), 12, 0);
+        b.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x33000000), fill, null));
+        b.setOnTouchListener((v, e) -> {
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    v.setAlpha(0.55f);
+                    break;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    v.setAlpha(1f);
+                    break;
+            }
+            return false;
+        });
         b.setOnClickListener(l);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -911,14 +968,25 @@ public class MainActivity extends Activity {
     // ---------------- 逻辑 ----------------
 
     private void setStatus(String t) {
-        runOnUiThread(() -> { if (statusView != null) statusView.setText(t); });
+        runOnUiThread(() -> {
+            if (statusView != null) statusView.setText(t);
+            if (statusBar != null) {
+                statusBar.setText(t);
+                statusBar.setVisibility(android.view.View.VISIBLE);
+                statusHandler.removeCallbacks(hideStatus);
+                statusHandler.postDelayed(hideStatus, 6000);
+            }
+        });
     }
 
     private void setLoggedIn(boolean v) {
         runOnUiThread(() -> {
+            boolean changed = loggedIn != v;
             loggedIn = v;
             autoLogging = false;
+            statusHandler.removeCallbacks(loginWatchdog);
             if (statusView != null) statusView.setText(v ? "已登录：" + prefs.getString("acc", "") : "未登录");
+            if (changed) setStatus(v ? "登录成功" : "已退出登录");
             if (currentTab == 0 || currentTab == 3) switchTab(currentTab);
         });
     }
@@ -932,8 +1000,11 @@ public class MainActivity extends Activity {
         }
         loginRequested = true;
         injected = false;
-        setStatus("正在登录…");
+        loginTicks = 0;
+        setStatus("正在打开登录页…");
         webView.loadUrl(LOGIN_URL);
+        statusHandler.removeCallbacks(loginWatchdog);
+        statusHandler.postDelayed(loginWatchdog, 15000);
     }
 
     private void doLogout() {
@@ -1615,6 +1686,9 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 }
+
+
+
 
 
 
