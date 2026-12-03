@@ -127,7 +127,8 @@ public class UpdateManager {
         }
         if (info.apkUrl != null && !info.apkUrl.isEmpty()) urls.add(info.apkUrl);
         if (info.tag != null && !info.tag.isEmpty()) {
-            String gh = "https://github.com/VaderTus/eval-helper/releases/download/" + info.tag + "/smuhelper.apk";
+            String tag = info.tag.startsWith("v") ? info.tag : "v" + info.tag;
+            String gh = "https://github.com/VaderTus/eval-helper/releases/download/" + tag + "/smuhelper.apk";
             if (!urls.contains(gh)) urls.add(gh);
             for (String m : GH_MIRRORS) urls.add(m + gh);
         }
@@ -185,4 +186,5 @@ public class UpdateManager {
         return false;
     }
 }
+
 

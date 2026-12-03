@@ -1128,10 +1128,12 @@ public class MainActivity extends Activity {
             final UpdateManager.Info info = UpdateManager.check();
             runOnUiThread(() -> {
                 if (info == null) {
+                    setStatus("检查更新失败：所有源都连不上");
                     Toast.makeText(this, "检查失败：GitHub 连不上", Toast.LENGTH_LONG).show();
                     return;
                 }
                 int cur = UpdateManager.currentVersionCode(this);
+                setStatus("当前 v" + cur + " · 最新 v" + info.code);
                 if (info.code <= cur) {
                     Toast.makeText(this, "已是最新版本 " + info.tag, Toast.LENGTH_SHORT).show();
                     return;
@@ -1686,6 +1688,7 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 }
+
 
 
 
