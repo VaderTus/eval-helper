@@ -1079,6 +1079,12 @@ public class MainActivity extends Activity {
         return null;
     }
 
+    /** 没有完全匹配时的兜底：用第一个模板先试 */
+    private JSONObject firstTemplate() {
+        JSONArray arr = loadTemplates();
+        return arr.length() > 0 ? arr.optJSONObject(0) : null;
+    }
+
     private void enableSchedule() {
         if (android.os.Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
@@ -1488,11 +1494,18 @@ public class MainActivity extends Activity {
     private void confirmSubmit() {
         JSONArray tasks = new JSONArray();
         StringBuilder missing = new StringBuilder();
+        int fallbackUsed = 0;
         for (TaskItem t : items) {
             if (!t.checked) continue;
             if (!"pending".equals(t.status) && !"open".equals(t.status)) continue;
             JSONObject tpl = findTemplate(t.sig);
+            boolean fallback = false;
+            if (tpl == null) {
+                tpl = firstTemplate();
+                fallback = tpl != null;
+            }
             if (tpl == null) { missing.append(t.kcmc).append(" "); continue; }
+            if (fallback) fallbackUsed++;
             try {
                 JSONObject o = new JSONObject();
                 o.put("kcmc", t.kcmc);
@@ -1511,10 +1524,12 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "没有勾选任何课程", Toast.LENGTH_SHORT).show();
             return;
         }
+        final int fb = fallbackUsed;
         final String taskJson = tasks.toString();
         new AlertDialog.Builder(this)
                 .setTitle("确认提交")
-                .setMessage("将提交 " + tasks.length() + " 门课程评价，提交后不可撤回，确定吗？")
+                .setMessage("将提交 " + tasks.length() + " 门课程评价，提交后不可撤回，确定吗？"
+                        + (fb > 0 ? "\n\n其中 " + fb + " 门没有完全匹配的模板，会用现有模板先试。" : ""))
                 .setPositiveButton("提交", (d, w) -> {
                     setStatus("正在提交…");
                     submitButton.setEnabled(false);

@@ -103,7 +103,7 @@ public class JwEngine {
             o.put("xnxqdm", r.optString("xnxqdm", xnxqdm));
             o.put("jksj", r.optString("jksj"));
             o.put("status", status);
-            if ("pending".equals(status)) {
+            if ("pending".equals(status) || "open".equals(status)) {
                 FormParsed fp = parseForm(r.optString("kcrwdm"), r.optString("wjdm"), o.optString("xnxqdm"));
                 o.put("sig", fp.sig);
                 o.put("meta", fp.meta);
@@ -563,6 +563,7 @@ public class JwEngine {
         }
     }
 }
+
 
 
 
