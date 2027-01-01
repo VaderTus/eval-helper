@@ -77,11 +77,20 @@ public class JwEngine {
         return String.format("%04d-%02d-%02d", c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH));
     }
 
-    public static String semesterCode() {
+    private static String semesterOverride = null;
+
+    /** 按开学月份推：8-12 月是当年秋学期(01)，1 月仍是上一年的秋学期，2-7 月是春学期(02) */
+    private static String rawSemester() {
         Calendar c = Calendar.getInstance();
         int y = c.get(Calendar.YEAR);
         int m = c.get(Calendar.MONTH) + 1;
-        return m >= 8 ? (y + "01") : ((y - 1) + "02");
+        if (m >= 8) return y + "01";
+        if (m == 1) return (y - 1) + "01";
+        return (y - 1) + "02";
+    }
+
+    public static String semesterCode() {
+        return semesterOverride != null ? semesterOverride : rawSemester();
     }
 
     /** 拉课程评价列表，返回带结构的任务数组 */
@@ -305,6 +314,27 @@ public class JwEngine {
     /** 第一周周一（毫秒）。从任意有 qsrq 的周反推，避免第 1 周没课就失效。 */
     public static long firstMondayMillis() {
         if (fmCache != 0) return fmCache;
+        String base = rawSemester();
+        String year = base.substring(0, 4);
+        String[] cands;
+        if (base.endsWith("01")) {
+            cands = new String[]{ base, year + "02" };
+        } else {
+            cands = new String[]{ base, (Integer.parseInt(year) - 1) + "01" };
+        }
+        for (String sem : cands) {
+            semesterOverride = sem;
+            long fm = computeFirstMonday();
+            if (fm != 0) {
+                fmCache = fm;
+                return fm;
+            }
+        }
+        semesterOverride = null;
+        return 0;
+    }
+
+    private static long computeFirstMonday() {
         java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd");
         for (int w = 1; w <= 20; w++) {
             JSONArray rows;
@@ -327,8 +357,7 @@ public class JwEngine {
                 } catch (Exception e) { }
             }
             if (best != Long.MAX_VALUE) {
-                fmCache = best - (w - 1) * 7L * 86400000L;
-                return fmCache;
+                return best - (w - 1) * 7L * 86400000L;
             }
         }
         return 0;
@@ -563,6 +592,8 @@ public class JwEngine {
         }
     }
 }
+
+
 
 
 

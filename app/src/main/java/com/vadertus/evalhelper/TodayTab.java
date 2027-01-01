@@ -63,8 +63,8 @@ public class TodayTab {
         host.addView(t);
 
         new Thread(() -> {
-            JSONArray term = Cache.term(act, force);
             int week = JwEngine.currentWeek();
+            JSONArray term = Cache.term(act, force);
             JSONArray weekRows = Cache.week(act, week);
             JSONObject numbers = Cache.examNumbers(act);
             act.runOnUiThread(() -> render(term, week, weekRows, numbers));
@@ -370,4 +370,5 @@ public class TodayTab {
         return new SimpleDateFormat("M月d日 HH:mm").format(new java.util.Date(t));
     }
 }
+
 
